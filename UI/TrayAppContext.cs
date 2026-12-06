@@ -18,7 +18,7 @@ public sealed class TrayAppContext : ApplicationContext
     private readonly SpeechService _speech;
     private readonly Icon _appIcon;
     private readonly NotifyIcon _trayIcon;
-    private readonly HotkeyMessageWindow _hotkeyWindow;
+    private readonly GlobalHotkeyManager _hotkeyManager;
     private readonly PopupForm _popupForm;
     private readonly StatusPillForm _statusPill;
     private readonly SettingsForm _settingsForm;
@@ -39,9 +39,18 @@ public sealed class TrayAppContext : ApplicationContext
         _speech = new SpeechService();
 
         _appIcon = IconFactory.CreateAppIcon(64);
+        _hotkeyManager = new GlobalHotkeyManager();
+        _hotkeyManager.HotkeyPressed += OnHotkeyPressed;
+
         _popupForm = new PopupForm();
         _statusPill = new StatusPillForm();
-        _settingsForm = new SettingsForm(_config, _appIcon, OnSettingsUpdated, OnThemeChanged, CheckUpdateAsync);
+        _settingsForm = new SettingsForm(
+            _config,
+            _appIcon,
+            OnSettingsUpdated,
+            OnThemeChanged,
+            CheckUpdateAsync,
+            recording => _hotkeyManager.SuspendBacktickHook = recording);
 
         _speech.PlayingStateChanged += playing => _popupForm.SetSpeakingState(playing);
 
@@ -62,9 +71,6 @@ public sealed class TrayAppContext : ApplicationContext
                 await _speech.SpeakAsync(text, lang);
         };
         _popupForm.StopSpeakRequested += () => _speech.Stop();
-
-        _hotkeyWindow = new HotkeyMessageWindow();
-        _hotkeyWindow.HotkeyPressed += OnHotkeyPressed;
 
         _trayIcon = new NotifyIcon
         {
@@ -211,34 +217,13 @@ public sealed class TrayAppContext : ApplicationContext
 
     private void RegisterAllHotkeys(bool showErrorBalloon)
     {
-        Win32.UnregisterHotKey(_hotkeyWindow.Handle, HotkeyIdPopup);
-        Win32.UnregisterHotKey(_hotkeyWindow.Handle, HotkeyIdReplace);
-        Win32.UnregisterHotKey(_hotkeyWindow.Handle, HotkeyIdOcr);
+        var failed = _hotkeyManager.RegisterAll(
+            (HotkeyIdPopup, "划词", _config.PopupHotkey),
+            (HotkeyIdReplace, "替换", _config.ReplaceHotkey),
+            (HotkeyIdOcr, "截图OCR", _config.OcrHotkey));
 
-        bool ok1 = Win32.RegisterHotKey(
-            _hotkeyWindow.Handle,
-            HotkeyIdPopup,
-            _config.PopupHotkey.Modifiers | Win32.MOD_NOREPEAT,
-            _config.PopupHotkey.Key);
-
-        bool ok2 = Win32.RegisterHotKey(
-            _hotkeyWindow.Handle,
-            HotkeyIdReplace,
-            _config.ReplaceHotkey.Modifiers | Win32.MOD_NOREPEAT,
-            _config.ReplaceHotkey.Key);
-
-        bool ok3 = Win32.RegisterHotKey(
-            _hotkeyWindow.Handle,
-            HotkeyIdOcr,
-            _config.OcrHotkey.Modifiers | Win32.MOD_NOREPEAT,
-            _config.OcrHotkey.Key);
-
-        if (showErrorBalloon && (!ok1 || !ok2 || !ok3))
+        if (showErrorBalloon && failed.Count > 0)
         {
-            var failed = new List<string>();
-            if (!ok1) failed.Add($"划词 {_config.PopupHotkey.ToDisplayString()}");
-            if (!ok2) failed.Add($"替换 {_config.ReplaceHotkey.ToDisplayString()}");
-            if (!ok3) failed.Add($"截图OCR {_config.OcrHotkey.ToDisplayString()}");
             _trayIcon.ShowBalloonTip(
                 3000,
                 "ZF翻译 快捷键冲突",
@@ -249,6 +234,12 @@ public sealed class TrayAppContext : ApplicationContext
 
     private void OnHotkeyPressed(int hotkeyId)
     {
+        if (_settingsForm.InvokeRequired)
+        {
+            _settingsForm.BeginInvoke(() => OnHotkeyPressed(hotkeyId));
+            return;
+        }
+
         if (_isBusy) return;
 
         if (hotkeyId == HotkeyIdPopup)
@@ -457,10 +448,7 @@ public sealed class TrayAppContext : ApplicationContext
     private void ExitApp()
     {
         _appCts.Cancel();
-        Win32.UnregisterHotKey(_hotkeyWindow.Handle, HotkeyIdPopup);
-        Win32.UnregisterHotKey(_hotkeyWindow.Handle, HotkeyIdReplace);
-        Win32.UnregisterHotKey(_hotkeyWindow.Handle, HotkeyIdOcr);
-        _hotkeyWindow.DestroyHandle();
+        _hotkeyManager.Dispose();
         _trayIcon.Visible = false;
         _trayIcon.Dispose();
         _popupForm.Dispose();
@@ -471,21 +459,5 @@ public sealed class TrayAppContext : ApplicationContext
         OcrService.DisposeEngine();
         _appIcon.Dispose();
         ExitThread();
-    }
-
-    private sealed class HotkeyMessageWindow : NativeWindow
-    {
-        public event Action<int>? HotkeyPressed;
-        public HotkeyMessageWindow() => CreateHandle(new CreateParams());
-
-        protected override void WndProc(ref Message m)
-        {
-            if (m.Msg == Win32.WM_HOTKEY)
-            {
-                HotkeyPressed?.Invoke(m.WParam.ToInt32());
-                return;
-            }
-            base.WndProc(ref m);
-        }
     }
 }

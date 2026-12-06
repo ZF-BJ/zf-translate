@@ -909,8 +909,10 @@ public sealed class AgHotkeyPill : Control
 {
     private bool _recording;
     private bool _hovered;
+    private bool _tildePressedInRecord;
     public HotkeySetting CurrentHotkey { get; private set; }
     public event EventHandler? HotkeyChanged;
+    public event Action<bool>? RecordingStateChanged;
 
     public AgHotkeyPill(HotkeySetting initial)
     {
@@ -924,25 +926,42 @@ public sealed class AgHotkeyPill : Control
         Cursor = Cursors.Hand;
     }
 
+    private void SetRecording(bool value)
+    {
+        if (_recording == value) return;
+        _recording = value;
+        _tildePressedInRecord = false;
+        RecordingStateChanged?.Invoke(value);
+        Invalidate();
+    }
+
     protected override void OnMouseEnter(EventArgs e) { _hovered = true; Invalidate(); base.OnMouseEnter(e); }
     protected override void OnMouseLeave(EventArgs e) { _hovered = false; Invalidate(); base.OnMouseLeave(e); }
 
     protected override void OnClick(EventArgs e)
     {
         Focus();
-        _recording = true;
-        Invalidate();
+        SetRecording(true);
         base.OnClick(e);
     }
 
     protected override void OnLostFocus(EventArgs e)
     {
-        _recording = false;
-        Invalidate();
+        SetRecording(false);
         base.OnLostFocus(e);
     }
 
     protected override bool IsInputKey(Keys keyData) => true;
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        if (_recording && e.KeyCode == Keys.Oemtilde)
+        {
+            _tildePressedInRecord = false;
+            Invalidate();
+        }
+        base.OnKeyUp(e);
+    }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
@@ -950,19 +969,33 @@ public sealed class AgHotkeyPill : Control
         e.SuppressKeyPress = true;
         e.Handled = true;
 
-        if (e.KeyCode == Keys.Escape) { _recording = false; Invalidate(); return; }
+        if (e.KeyCode == Keys.Escape) { SetRecording(false); return; }
         if (e.KeyCode is Keys.ControlKey or Keys.Menu or Keys.ShiftKey or Keys.LWin or Keys.RWin) return;
 
+        // Allow holding backtick (`) as a custom leading modifier!
+        if (e.KeyCode == Keys.Oemtilde)
+        {
+            _tildePressedInRecord = true;
+            Invalidate();
+            return;
+        }
+
         uint mods = 0;
-        if (e.Alt) mods |= Win32.MOD_ALT;
-        if (e.Control) mods |= Win32.MOD_CONTROL;
-        if (e.Shift) mods |= Win32.MOD_SHIFT;
+        if (_tildePressedInRecord || Win32.IsKeyDown(Win32.VK_OEM_3))
+        {
+            mods = Win32.MOD_TILDE;
+        }
+        else
+        {
+            if (e.Alt) mods |= Win32.MOD_ALT;
+            if (e.Control) mods |= Win32.MOD_CONTROL;
+            if (e.Shift) mods |= Win32.MOD_SHIFT;
+        }
 
         if (mods == 0 && e.KeyCode is < Keys.F1 or > Keys.F12) return;
 
         CurrentHotkey = new HotkeySetting(mods, e.KeyCode);
-        _recording = false;
-        Invalidate();
+        SetRecording(false);
         HotkeyChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -986,7 +1019,9 @@ public sealed class AgHotkeyPill : Control
         using var p = new Pen(borderCol, _recording ? 1.5f : 1f);
         g.DrawPath(p, path);
 
-        var text = _recording ? "按下组合键..." : CurrentHotkey.ToDisplayString();
+        var text = _recording
+            ? (_tildePressedInRecord ? "` + 请按字母..." : "请按 `+字母 或组合键")
+            : CurrentHotkey.ToDisplayString();
         var fg = _recording ? AgTheme.Fg : AgTheme.Accent;
         AgTheme.DrawSharpText(g, text, Font, Rectangle.Round(rect), fg, bg);
     }

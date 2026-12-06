@@ -15,6 +15,7 @@ public sealed class SettingsForm : Form
     private readonly Action _onSaved;
     private readonly Action _onThemeChanged;
     private readonly Func<bool, Task> _onCheckUpdate;
+    private readonly Action<bool> _onRecordingStateChanged;
 
     private readonly Panel _headerPanel;
     private readonly AgTrafficLights _trafficLights;
@@ -69,12 +70,14 @@ public sealed class SettingsForm : Form
         Icon appIcon,
         Action onSaved,
         Action onThemeChanged,
-        Func<bool, Task> onCheckUpdate)
+        Func<bool, Task> onCheckUpdate,
+        Action<bool> onRecordingStateChanged)
     {
         _config = config;
         _onSaved = onSaved;
         _onThemeChanged = onThemeChanged;
         _onCheckUpdate = onCheckUpdate;
+        _onRecordingStateChanged = onRecordingStateChanged;
 
         Text = "ZF翻译 · Antigravity Control Center";
         Icon = appIcon;
@@ -156,6 +159,10 @@ public sealed class SettingsForm : Form
         AddPrimaryLabel(_hotkeyCard, "看图片 · OCR", x3, 10);
         AddMutedLabel(_hotkeyCard, "截图离线识字翻", x3, 28);
         _ocrKeyPill = new AgHotkeyPill(_config.OcrHotkey) { Location = new Point(x3, 48), Size = new Size(colW, 29) };
+
+        _popupKeyPill.RecordingStateChanged += r => _onRecordingStateChanged(r);
+        _replaceKeyPill.RecordingStateChanged += r => _onRecordingStateChanged(r);
+        _ocrKeyPill.RecordingStateChanged += r => _onRecordingStateChanged(r);
 
         _hotkeyCard.Controls.AddRange([_popupKeyPill, _replaceKeyPill, _ocrKeyPill]);
         y += _hotkeyCard.Height + 10;
@@ -296,7 +303,7 @@ public sealed class SettingsForm : Form
             g.DrawPath(pen, p);
         };
 
-        AddMutedLabel(_playgroundCard, "✦ 体验舱 · Alt+T 秒替换，选中按 Alt+Q 弹窗朗读，任意处 Alt+S 截图 OCR", 12, 7);
+        AddMutedLabel(_playgroundCard, "✦ 体验舱 · 按 `+T 秒替换，选中按 `+Q 双语弹窗，任意处按 `+S 截图 OCR", 12, 7);
 
         _tryBox = new TextBox
         {
@@ -307,7 +314,7 @@ public sealed class SettingsForm : Form
             BackColor = AgTheme.InputBg,
             ForeColor = AgTheme.Fg,
             Font = new Font("Microsoft YaHei UI", 9.5f),
-            Text = "你好，把光标放这里直接按 Alt+T 试试秒变英文！\r\nSelect this line and press Alt+Q to preview popup & speech."
+            Text = "你好，把光标放这里直接按 `+T 试试秒变英文！（键盘左上角波浪键 ` + T）\r\nSelect this line and press `+Q to preview bilingual popup & speech."
         };
         _tryBox.GotFocus += (_, _) => { _tryBoxFocused = true; _playgroundCard.Invalidate(); };
         _tryBox.LostFocus += (_, _) => { _tryBoxFocused = false; _playgroundCard.Invalidate(); };

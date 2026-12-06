@@ -14,7 +14,7 @@
     <SelfContained>false</SelfContained>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.1.4</Version>
+    <Version>1.1.5</Version>
     <Product>ZF翻译</Product>
     <Authors>ZF-BJ</Authors>
     <Description>ZF翻译 - 极速轻量的 Windows 原生全局双向翻译 &amp; PP-OCRv5 截图识字工具（Antigravity 极光风格）</Description>

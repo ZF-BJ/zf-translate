@@ -13,6 +13,7 @@ internal static class Win32
     public const uint MOD_CONTROL = 0x0002;
     public const uint MOD_SHIFT = 0x0004;
     public const uint MOD_WIN = 0x0008;
+    public const uint MOD_TILDE = 0x1000;   // Custom backtick (`) modifier handled by WH_KEYBOARD_LL
     public const uint MOD_NOREPEAT = 0x4000;
 
     public const int WS_EX_NOACTIVATE = 0x08000000;
@@ -43,6 +44,27 @@ internal static class Win32
     public const ushort VK_A = 0x41;
     public const ushort VK_C = 0x43;
     public const ushort VK_V = 0x56;
+    public const ushort VK_OEM_3 = 0xC0;    // Backtick (`) / Tilde (~) key
+
+    // Low-level keyboard hook
+    public const int WH_KEYBOARD_LL = 13;
+    public const int WM_KEYDOWN = 0x0100;
+    public const int WM_KEYUP = 0x0101;
+    public const int WM_SYSKEYDOWN = 0x0104;
+    public const int WM_SYSKEYUP = 0x0105;
+    public static readonly IntPtr SelfInjectedExtraInfo = new(0x5A465452); // "ZFTR"
+
+    public delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct KBDLLHOOKSTRUCT
+    {
+        public uint vkCode;
+        public uint scanCode;
+        public uint flags;
+        public uint time;
+        public IntPtr dwExtraInfo;
+    }
 
     // DWM Windows 11 rounded corners
     public const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
@@ -169,6 +191,9 @@ internal static class Win32
     public static extern IntPtr SetWindowsHookEx(int idHook, LowLevelMouseProc lpfn, IntPtr hMod, uint dwThreadId);
 
     [DllImport("user32.dll", SetLastError = true)]
+    public static extern IntPtr SetWindowsHookEx(int idHook, LowLevelKeyboardProc lpfn, IntPtr hMod, uint dwThreadId);
+
+    [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool UnhookWindowsHookEx(IntPtr hhk);
 
@@ -227,7 +252,17 @@ internal static class Win32
         SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
     }
 
-    private static INPUT MakeKeyInput(ushort vk, bool keyUp) => new()
+    public static void SendTaggedKeyPress(ushort vk)
+    {
+        var inputs = new[]
+        {
+            MakeKeyInput(vk, false, SelfInjectedExtraInfo),
+            MakeKeyInput(vk, true, SelfInjectedExtraInfo)
+        };
+        SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+    }
+
+    private static INPUT MakeKeyInput(ushort vk, bool keyUp, IntPtr extraInfo = default) => new()
     {
         type = INPUT_KEYBOARD,
         u = new INPUTUNION
@@ -238,7 +273,7 @@ internal static class Win32
                 wScan = 0,
                 dwFlags = keyUp ? KEYEVENTF_KEYUP : 0,
                 time = 0,
-                dwExtraInfo = IntPtr.Zero
+                dwExtraInfo = extraInfo
             }
         }
     };

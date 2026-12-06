@@ -26,6 +26,7 @@ public sealed class HotkeySetting
     public string ToDisplayString()
     {
         var parts = new List<string>();
+        if ((Modifiers & 0x1000) != 0) parts.Add("`");
         if ((Modifiers & 0x0002) != 0) parts.Add("Ctrl");
         if ((Modifiers & 0x0001) != 0) parts.Add("Alt");
         if ((Modifiers & 0x0004) != 0) parts.Add("Shift");
@@ -37,11 +38,14 @@ public sealed class HotkeySetting
 
 public sealed class AppConfig
 {
-    public const string CurrentVersion = "1.1.4";
+    public const string CurrentVersion = "1.1.5";
 
-    public HotkeySetting PopupHotkey { get; set; } = new(0x0001, Keys.Q);   // Alt + Q
-    public HotkeySetting ReplaceHotkey { get; set; } = new(0x0001, Keys.T); // Alt + T
-    public HotkeySetting OcrHotkey { get; set; } = new(0x0001, Keys.S);     // Alt + S
+    /// <summary>配置热键方案版本：2 = 默认升级为全网零冲突的 `+Q / `+T / `+S</summary>
+    public int HotkeySchemaVersion { get; set; } = 2;
+
+    public HotkeySetting PopupHotkey { get; set; } = new(0x1000, Keys.Q);   // ` + Q
+    public HotkeySetting ReplaceHotkey { get; set; } = new(0x1000, Keys.T); // ` + T
+    public HotkeySetting OcrHotkey { get; set; } = new(0x1000, Keys.S);     // ` + S
 
     /// <summary>中文翻成哪种外语（默认 en）</summary>
     public string ForeignTargetLang { get; set; } = "en";
@@ -94,9 +98,22 @@ public sealed class AppConfig
                 var cfg = JsonSerializer.Deserialize<AppConfig>(json);
                 if (cfg != null)
                 {
-                    cfg.PopupHotkey ??= new(0x0001, Keys.Q);
-                    cfg.ReplaceHotkey ??= new(0x0001, Keys.T);
-                    cfg.OcrHotkey ??= new(0x0001, Keys.S);
+                    cfg.PopupHotkey ??= new(0x1000, Keys.Q);
+                    cfg.ReplaceHotkey ??= new(0x1000, Keys.T);
+                    cfg.OcrHotkey ??= new(0x1000, Keys.S);
+
+                    // Auto-migrate legacy v1 configs (Alt+Q/T/S which conflicted with Antigravity Studio Alt+S)
+                    if (cfg.HotkeySchemaVersion < 2)
+                    {
+                        if (cfg.PopupHotkey.Modifiers == 0x0001 && cfg.PopupHotkey.Key == (uint)Keys.Q)
+                            cfg.PopupHotkey = new(0x1000, Keys.Q);
+                        if (cfg.ReplaceHotkey.Modifiers == 0x0001 && cfg.ReplaceHotkey.Key == (uint)Keys.T)
+                            cfg.ReplaceHotkey = new(0x1000, Keys.T);
+                        if (cfg.OcrHotkey.Modifiers == 0x0001 && cfg.OcrHotkey.Key == (uint)Keys.S)
+                            cfg.OcrHotkey = new(0x1000, Keys.S);
+                        cfg.HotkeySchemaVersion = 2;
+                        cfg.Save();
+                    }
                     return cfg;
                 }
             }
