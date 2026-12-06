@@ -198,9 +198,23 @@ public static class OcrService
         return dst;
     }
 
+    private sealed record VisualLine(
+        string Text,
+        float MinX,
+        float MaxX,
+        float MinY,
+        float MaxY,
+        float Height
+    );
+
+    /// <summary>
+    /// 版面保真重组算法：
+    /// 1. 根据 Y 中心对齐合并同一视觉行内的碎片文本块；
+    /// 2. 根据相邻两行的垂直间隙 (gap) 自动识别段落空行，还原 \n\n；
+    /// 3. 根据行首 MinX 相对最左基准线的偏移量，自动还原缩进层级（如二级子列表）。
+    /// </summary>
     private static string FormatBlocksIntoLines(TextBlock[] blocks)
     {
-        // Sort by top-Y then left-X, merging segments on the same visual line
         var items = blocks
             .Where(b => !string.IsNullOrWhiteSpace(b.Text))
             .Select(b =>
@@ -210,7 +224,7 @@ public static class OcrService
                 float maxX = pts.Max(p => p.X);
                 float minY = pts.Min(p => p.Y);
                 float maxY = pts.Max(p => p.Y);
-                return (Text: b.Text.Trim(), MinX: minX, MaxX: maxX, CenterY: (minY + maxY) / 2f, Height: Math.Max(1f, maxY - minY));
+                return (Text: b.Text.Trim(), MinX: minX, MaxX: maxX, MinY: minY, MaxY: maxY, CenterY: (minY + maxY) / 2f, Height: Math.Max(1f, maxY - minY));
             })
             .OrderBy(i => i.CenterY)
             .ThenBy(i => i.MinX)
@@ -218,47 +232,97 @@ public static class OcrService
 
         if (items.Count == 0) return string.Empty;
 
-        var lines = new List<List<(string Text, float MinX, float MaxX, float CenterY, float Height)>>();
+        // 1. Group horizontally aligned blocks into visual lines
+        var rawLines = new List<List<(string Text, float MinX, float MaxX, float MinY, float MaxY, float CenterY, float Height)>>();
         foreach (var item in items)
         {
-            var matched = lines.FirstOrDefault(line =>
+            var matched = rawLines.FirstOrDefault(line =>
             {
                 var avgY = line.Average(x => x.CenterY);
                 var avgH = line.Average(x => x.Height);
-                return Math.Abs(item.CenterY - avgY) <= Math.Max(avgH, item.Height) * 0.55f;
+                return Math.Abs(item.CenterY - avgY) <= Math.Max(avgH, item.Height) * 0.52f;
             });
 
             if (matched != null)
                 matched.Add(item);
             else
-                lines.Add([item]);
+                rawLines.Add([item]);
         }
 
-        var sb = new StringBuilder();
-        foreach (var line in lines.OrderBy(l => l.Average(x => x.CenterY)))
+        // 2. Build ordered VisualLine list with exact bounding boxes
+        var visualLines = new List<VisualLine>(rawLines.Count);
+        foreach (var group in rawLines.OrderBy(l => l.Average(x => x.CenterY)))
         {
-            var ordered = line.OrderBy(x => x.MinX).ToList();
+            var ordered = group.OrderBy(x => x.MinX).ToList();
             var lineText = new StringBuilder();
             for (int i = 0; i < ordered.Count; i++)
             {
                 if (i > 0)
                 {
-                    var prev = ordered[i - 1].Text;
-                    var curr = ordered[i].Text;
-                    // Insert space between segments unless both ends are CJK
-                    bool prevCjk = prev.Length > 0 && IsCjk(prev[^1]);
-                    bool currCjk = curr.Length > 0 && IsCjk(curr[0]);
-                    if (!prevCjk || !currCjk)
+                    var prev = ordered[i - 1];
+                    var curr = ordered[i];
+                    float hGap = curr.MinX - prev.MaxX;
+                    bool prevCjk = prev.Text.Length > 0 && IsCjk(prev.Text[^1]);
+                    bool currCjk = curr.Text.Length > 0 && IsCjk(curr.Text[0]);
+                    if (hGap > prev.Height * 0.65f || !prevCjk || !currCjk)
                         lineText.Append(' ');
                 }
                 lineText.Append(ordered[i].Text);
             }
 
-            if (sb.Length > 0) sb.Append('\n');
-            sb.Append(lineText);
+            visualLines.Add(new VisualLine(
+                Text: lineText.ToString().Trim(),
+                MinX: ordered.Min(x => x.MinX),
+                MaxX: ordered.Max(x => x.MaxX),
+                MinY: ordered.Min(x => x.MinY),
+                MaxY: ordered.Max(x => x.MaxY),
+                Height: ordered.Average(x => x.Height)
+            ));
         }
 
-        return sb.ToString().Trim();
+        if (visualLines.Count == 0) return string.Empty;
+
+        // 3. Compute baseline left margin & typical tight line spacing
+        float baseLeftX = visualLines.Min(l => l.MinX);
+        float medianH = visualLines.OrderBy(l => l.Height).ElementAt(visualLines.Count / 2).Height;
+
+        var positiveGaps = new List<float>();
+        for (int i = 1; i < visualLines.Count; i++)
+        {
+            float gap = visualLines[i].MinY - visualLines[i - 1].MaxY;
+            if (gap > 0) positiveGaps.Add(gap);
+        }
+        positiveGaps.Sort();
+        // Use the 30th percentile gap as "normal intra-paragraph line spacing"
+        float normalGap = positiveGaps.Count > 0
+            ? positiveGaps[(int)(positiveGaps.Count * 0.30)]
+            : medianH * 0.4f;
+        float paragraphGapThreshold = Math.Max(normalGap * 1.65f, medianH * 0.85f);
+
+        // 4. Reconstruct text preserving exact line breaks, blank lines, and indentation
+        var sb = new StringBuilder();
+        for (int i = 0; i < visualLines.Count; i++)
+        {
+            var cur = visualLines[i];
+            if (i > 0)
+            {
+                var prev = visualLines[i - 1];
+                float gap = cur.MinY - prev.MaxY;
+                sb.Append(gap >= paragraphGapThreshold ? "\n\n" : "\n");
+            }
+
+            // Preserve visual indentation (e.g. nested bullet lists)
+            float indentPx = cur.MinX - baseLeftX;
+            int indentLevel = (int)Math.Floor(indentPx / Math.Max(14f, medianH * 1.35f));
+            if (indentLevel > 0)
+            {
+                sb.Append(new string(' ', Math.Min(indentLevel, 4) * 2));
+            }
+
+            sb.Append(cur.Text);
+        }
+
+        return sb.ToString().TrimEnd();
     }
 
     private static bool IsCjk(char ch) =>

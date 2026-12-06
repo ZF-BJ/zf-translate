@@ -37,7 +37,7 @@ public sealed class HotkeySetting
 
 public sealed class AppConfig
 {
-    public const string CurrentVersion = "1.1.2";
+    public const string CurrentVersion = "1.1.3";
 
     public HotkeySetting PopupHotkey { get; set; } = new(0x0001, Keys.Q);   // Alt + Q
     public HotkeySetting ReplaceHotkey { get; set; } = new(0x0001, Keys.T); // Alt + T
@@ -67,8 +67,8 @@ public sealed class AppConfig
     /// <summary>翻译完成后恢复原剪贴板内容</summary>
     public bool RestoreClipboard { get; set; } = true;
 
-    /// <summary>PDF/文档智能去换行（自动合并非段落断行与英文连字符）</summary>
-    public bool SmartJoinLines { get; set; } = true;
+    /// <summary>PDF/文档智能去换行（默认关闭，优先 100% 原样保留原始换行与排版；阅读 PDF 断行文档时可开启）</summary>
+    public bool SmartJoinLines { get; set; } = false;
 
     /// <summary>启动时静默检查 GitHub 新版本</summary>
     public bool AutoCheckUpdate { get; set; } = true;

@@ -147,12 +147,12 @@ public sealed partial class TranslationService : IDisposable
                     continue;
                 }
 
-                // Preserve explicit bullet / numbered list items
+                // Preserve explicit bullet / numbered list items (including fullwidth ・ and no-space bullets)
                 bool isListLine = ListPrefixRegex().IsMatch(line);
                 char prevLast = sb[^1];
-                bool prevEndedSentence = prevLast is '。' or '！' or '？' or '；' or '.' or '!' or '?' or ':';
+                bool prevEndedSentence = prevLast is '。' or '！' or '？' or '；' or '：' or '.' or '!' or '?' or ':';
 
-                if (isListLine)
+                if (isListLine || prevEndedSentence)
                 {
                     sb.Append('\n').Append(line);
                 }
@@ -161,10 +161,6 @@ public sealed partial class TranslationService : IDisposable
                     // Merge hyphenated English word across line break: "transla-\ntion" -> "translation"
                     sb.Length -= 1;
                     sb.Append(line);
-                }
-                else if (prevEndedSentence && line.Length < 40)
-                {
-                    sb.Append('\n').Append(line);
                 }
                 else
                 {
@@ -187,15 +183,17 @@ public sealed partial class TranslationService : IDisposable
         string text,
         AppConfig config,
         string? explicitTargetLang = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool preserveRawLayout = false)
     {
-        text = text.Trim();
+        // Keep leading indentation on non-first lines; only trim trailing whitespace & leading blank lines
+        text = text.Replace("\r\n", "\n").Replace('\r', '\n').Trim('\n', ' ', '\t');
         if (string.IsNullOrEmpty(text))
         {
             return new TranslationResult("", "", config.NativeTargetLang, "None", 0);
         }
 
-        if (config.SmartJoinLines)
+        if (!preserveRawLayout && config.SmartJoinLines)
         {
             text = CleanPdfLineBreaks(text);
         }
@@ -282,6 +280,52 @@ public sealed partial class TranslationService : IDisposable
         var gTarget = MapToGoogleLang(targetLang);
         var url = $"{baseUrl}?client=dict-chrome-ex&sl=auto&tl={Uri.EscapeDataString(gTarget)}";
 
+        // Multi-line layout-preserving mode: send each non-empty line as its own `q` field in a SINGLE HTTP request!
+        // This guarantees 1:1 exact preservation of every line break, blank line, and leading indentation.
+        if (text.Contains('\n'))
+        {
+            var rawLines = text.Split('\n');
+            var nonEmptyIndices = new List<int>();
+            var formPairs = new List<KeyValuePair<string, string>>();
+            var indents = new string[rawLines.Length];
+
+            for (int i = 0; i < rawLines.Length; i++)
+            {
+                var line = rawLines[i];
+                int leading = 0;
+                while (leading < line.Length && (line[leading] == ' ' || line[leading] == '\t'))
+                    leading++;
+                indents[i] = line[..leading];
+                var body = line[leading..].TrimEnd();
+                if (body.Length > 0)
+                {
+                    nonEmptyIndices.Add(i);
+                    formPairs.Add(new KeyValuePair<string, string>("q", body));
+                }
+            }
+
+            if (formPairs.Count > 0 && formPairs.Count <= 45)
+            {
+                using var batchContent = new FormUrlEncodedContent(formPairs);
+                using var batchResp = await _googleClient.PostAsync(url, batchContent, ct).ConfigureAwait(false);
+                batchResp.EnsureSuccessStatusCode();
+
+                var batchJson = await batchResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                var translatedLines = ParseGoogleBatchLines(batchJson);
+                if (translatedLines.Count == nonEmptyIndices.Count)
+                {
+                    var outputLines = new string[rawLines.Length];
+                    for (int i = 0; i < rawLines.Length; i++) outputLines[i] = "";
+                    for (int k = 0; k < nonEmptyIndices.Count; k++)
+                    {
+                        int idx = nonEmptyIndices[k];
+                        outputLines[idx] = indents[idx] + translatedLines[k];
+                    }
+                    return (string.Join("\n", outputLines), engineName);
+                }
+            }
+        }
+
         using var content = new FormUrlEncodedContent([new KeyValuePair<string, string>("q", text)]);
         using var resp = await _googleClient.PostAsync(url, content, ct).ConfigureAwait(false);
         resp.EnsureSuccessStatusCode();
@@ -289,6 +333,23 @@ public sealed partial class TranslationService : IDisposable
         var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         var translated = ParseGoogleDictChromeResponse(json);
         return (translated, engineName);
+    }
+
+    private static List<string> ParseGoogleBatchLines(string json)
+    {
+        var result = new List<string>();
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Array) return result;
+
+        foreach (var item in root.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.Array && item.GetArrayLength() > 0 && item[0].ValueKind == JsonValueKind.String)
+                result.Add((item[0].GetString() ?? "").Trim());
+            else if (item.ValueKind == JsonValueKind.String)
+                result.Add((item.GetString() ?? "").Trim());
+        }
+        return result;
     }
 
     private static string ParseGoogleDictChromeResponse(string json)
@@ -427,7 +488,7 @@ public sealed partial class TranslationService : IDisposable
     [GeneratedRegex(@"\n\s*\n+")]
     private static partial Regex BlankLineSplitRegex();
 
-    [GeneratedRegex(@"^([-*•·]|(\d+[\.\)]))(\s|$)")]
+    [GeneratedRegex(@"^([-*•·・○●▪■◆◇▸►]|(\d+[\.\)、]))")]
     private static partial Regex ListPrefixRegex();
 
     public void Dispose()

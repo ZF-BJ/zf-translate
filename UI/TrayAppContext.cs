@@ -332,7 +332,7 @@ public sealed class TrayAppContext : ApplicationContext
                     return;
                 }
 
-                await ShowAndTranslateInPopupAsync(capture.ScreenAnchor, recognized, ct);
+                await ShowAndTranslateInPopupAsync(capture.ScreenAnchor, recognized, ct, preserveRawLayout: true);
             }
         }
         catch (OperationCanceledException) { }
@@ -346,13 +346,16 @@ public sealed class TrayAppContext : ApplicationContext
         }
     }
 
-    private async Task ShowAndTranslateInPopupAsync(Point anchor, string text, CancellationToken ct)
+    private async Task ShowAndTranslateInPopupAsync(Point anchor, string text, CancellationToken ct, bool preserveRawLayout = false)
     {
-        var cleaned = _config.SmartJoinLines ? TranslationService.CleanPdfLineBreaks(text) : text;
-        var targetLang = TranslationService.ResolveTargetLanguage(cleaned, _config);
-        _popupForm.ShowLoading(anchor, cleaned, targetLang);
+        var normalized = text.Replace("\r\n", "\n").Replace('\r', '\n').Trim('\n', ' ', '\t');
+        var displaySource = (!preserveRawLayout && _config.SmartJoinLines)
+            ? TranslationService.CleanPdfLineBreaks(normalized)
+            : normalized;
+        var targetLang = TranslationService.ResolveTargetLanguage(displaySource, _config);
+        _popupForm.ShowLoading(anchor, displaySource, targetLang);
 
-        var result = await _translator.TranslateAsync(cleaned, _config, targetLang, ct);
+        var result = await _translator.TranslateAsync(displaySource, _config, targetLang, ct, preserveRawLayout: true);
         _popupForm.ShowResult(result);
 
         if (_config.AutoCopyOnPopup && !string.IsNullOrEmpty(result.TranslatedText))
@@ -414,7 +417,7 @@ public sealed class TrayAppContext : ApplicationContext
         _activeOpCts = new CancellationTokenSource();
         try
         {
-            var result = await _translator.TranslateAsync(sourceText, _config, targetLang, _activeOpCts.Token);
+            var result = await _translator.TranslateAsync(sourceText, _config, targetLang, _activeOpCts.Token, preserveRawLayout: true);
             _popupForm.ShowResult(result);
         }
         catch (OperationCanceledException) { }
