@@ -2,8 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
-    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <TargetFramework>net8.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -15,14 +14,22 @@
     <SelfContained>false</SelfContained>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.1.1</Version>
+    <Version>1.1.2</Version>
     <Product>ZF翻译</Product>
     <Authors>ZF-BJ</Authors>
-    <Description>ZF翻译 - 极速轻量的 Windows 原生全局双向翻译 &amp; 截图 OCR 工具（Antigravity 极光风格）</Description>
+    <Description>ZF翻译 - 极速轻量的 Windows 原生全局双向翻译 &amp; PP-OCRv5 截图识字工具（Antigravity 极光风格）</Description>
   </PropertyGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="assets\sponsor-qr.jpg" LogicalName="FlashTranslate.assets.sponsor-qr.jpg" />
   </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="RapidOcrNet" Version="4.2.0" />
+  </ItemGroup>
+
+  <!-- Skip bundling the default Latin-only models; we auto-download & cache PP-OCRv5 Chinese+English models on first OCR use -->
+  <Target Name="CopyModelsBuild" />
+  <Target Name="CopyModelsPublish" />
 
 </Project>

@@ -150,7 +150,7 @@ public sealed class PopupForm : Form
 
         _sourceTagLabel = new Label
         {
-            Text = "原文",
+            Text = "原文（可修改 · Ctrl+Enter 重翻）",
             Font = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Bold),
             ForeColor = AgTheme.Muted,
             BackColor = _sourceCard.EffectiveSurfaceColor,
@@ -177,7 +177,7 @@ public sealed class PopupForm : Form
 
         _sourceBox = new RichTextBox
         {
-            ReadOnly = true,
+            ReadOnly = false,
             BorderStyle = BorderStyle.None,
             BackColor = _sourceCard.EffectiveSurfaceColor,
             ForeColor = AgTheme.FgSoft,
@@ -187,7 +187,23 @@ public sealed class PopupForm : Form
             DetectUrls = false,
             TabStop = false
         };
-        _sourceBox.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) HidePopup(); };
+        _sourceBox.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode == Keys.Escape)
+            {
+                HidePopup();
+            }
+            else if (e.Control && e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                var edited = _sourceBox.Text.Trim();
+                if (!string.IsNullOrEmpty(edited) && RetranslateRequested != null)
+                {
+                    _currentSourceText = edited;
+                    await RetranslateRequested(edited, _currentTargetLang);
+                }
+            }
+        };
 
         _sourceCard.Controls.AddRange([_sourceTagLabel, _copySourceBtn, _sourceBox]);
 
@@ -479,14 +495,14 @@ public sealed class PopupForm : Form
         int cardW = targetWidth - padX * 2;
         int innerTextW = cardW - 24;
 
-        var (srcTextH, srcNeedScroll) = MeasureBoxHeight(sourceText, _sourceBox.Font, innerTextW, minH: 38, maxH: 140);
-        var (resTextH, resNeedScroll) = MeasureBoxHeight(translatedText, _resultBox.Font, innerTextW, minH: 48, maxH: 230);
+        var (srcTextH, srcNeedScroll) = MeasureBoxHeight(sourceText, _sourceBox.Font, innerTextW, minH: 42, maxH: 185);
+        var (resTextH, resNeedScroll) = MeasureBoxHeight(translatedText, _resultBox.Font, innerTextW, minH: 52, maxH: 260);
 
         _sourceBox.ScrollBars = srcNeedScroll ? RichTextBoxScrollBars.Vertical : RichTextBoxScrollBars.None;
         _resultBox.ScrollBars = resNeedScroll ? RichTextBoxScrollBars.Vertical : RichTextBoxScrollBars.None;
 
-        int srcCardH = srcTextH + 34;
-        int resCardH = resTextH + 36;
+        int srcCardH = srcTextH + 38;
+        int resCardH = resTextH + 40;
 
         // Header positions
         _headerPanel.SetBounds(padX, 10, cardW, 34);
@@ -519,12 +535,14 @@ public sealed class PopupForm : Form
     private static (int Height, bool NeedsScroll) MeasureBoxHeight(string text, Font font, int maxWidth, int minH, int maxH)
     {
         if (string.IsNullOrEmpty(text)) return (minH, false);
+        // Reserve ~14px horizontal slack for RichTextBox internal margins & CJK word-wrap differences
+        int effectiveW = Math.Max(120, maxWidth - 16);
         var measured = TextRenderer.MeasureText(
             text,
             font,
-            new Size(maxWidth, int.MaxValue),
+            new Size(effectiveW, int.MaxValue),
             TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl);
-        int padded = (int)Math.Ceiling(measured.Height * 1.18) + 14;
+        int padded = (int)Math.Ceiling(measured.Height * 1.28) + 20;
         if (padded > maxH) return (maxH, true);
         return (Math.Max(padded, minH), false);
     }

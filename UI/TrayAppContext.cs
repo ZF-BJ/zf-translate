@@ -319,8 +319,11 @@ public sealed class TrayAppContext : ApplicationContext
 
             using (capture.CroppedBitmap)
             {
-                _statusPill.ShowStatus("✦ 正在离线 OCR 识字...", capture.ScreenAnchor, AgTheme.Accent);
-                var recognized = await OcrService.RecognizeAsync(capture.CroppedBitmap);
+                _statusPill.ShowStatus("✦ 正在 PP-OCRv5 高精度识字...", capture.ScreenAnchor, AgTheme.Accent);
+                var recognized = await OcrService.RecognizeAsync(
+                    capture.CroppedBitmap,
+                    msg => _settingsForm.BeginInvoke(() => _statusPill.ShowStatus(msg, capture.ScreenAnchor, AgTheme.Accent)),
+                    ct);
                 _statusPill.Hide();
 
                 if (string.IsNullOrWhiteSpace(recognized))
@@ -462,6 +465,7 @@ public sealed class TrayAppContext : ApplicationContext
         _settingsForm.Dispose();
         _speech.Dispose();
         _translator.Dispose();
+        OcrService.DisposeEngine();
         _appIcon.Dispose();
         ExitThread();
     }
