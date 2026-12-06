@@ -5,16 +5,25 @@ using FlashTranslate.Services;
 
 namespace FlashTranslate.UI;
 
+/// <summary>
+/// ZF翻译 极光双语对照浮岛：上方完整原文（可滚动/复制/改字重翻），下方完整译文（可朗读/替换/复制）
+/// </summary>
 public sealed class PopupForm : Form
 {
     private readonly Panel _headerPanel;
     private readonly AgSegmentedControl _quickLangSeg;
     private readonly AgPillButton _pinButton;
     private readonly AgPillButton _closeButton;
-    private readonly AgGlassCard _bodyCard;
-    private readonly Label _sourcePreviewLabel;
-    private readonly Panel _dividerLine;
+
+    private readonly AgGlassCard _sourceCard;
+    private readonly Label _sourceTagLabel;
+    private readonly AgPillButton _copySourceBtn;
+    private readonly RichTextBox _sourceBox;
+
+    private readonly AgGlassCard _resultCard;
+    private readonly Label _resultTagLabel;
     private readonly RichTextBox _resultBox;
+
     private readonly Panel _footerPanel;
     private readonly Label _metaLabel;
     private readonly AgPillButton _speakButton;
@@ -38,12 +47,12 @@ public sealed class PopupForm : Form
     public event Func<string, string, Task>? SpeakRequested;
     public event Action? StopSpeakRequested;
 
-    private static readonly (string Code, string ShortLabel)[] QuickLangs =
+    private static readonly (string Code, string ShortLabel, string FullLabel)[] QuickLangs =
     [
-        ("zh-CN", "中"),
-        ("en", "EN"),
-        ("ja", "日"),
-        ("ko", "韩")
+        ("zh-CN", "中", "简体中文"),
+        ("en", "EN", "English"),
+        ("ja", "日", "日本語"),
+        ("ko", "韩", "한국어")
     ];
 
     protected override bool ShowWithoutActivation => true;
@@ -68,15 +77,15 @@ public sealed class PopupForm : Form
         DoubleBuffered = true;
         BackColor = AgTheme.ModalBg;
         ForeColor = AgTheme.Fg;
-        Font = new Font("Microsoft YaHei UI", 10f);
-        Width = 448;
-        Height = 220;
-        Padding = new Padding(14, 12, 14, 12);
+        Font = new Font("Microsoft YaHei UI", 9.5f);
+        Width = 468;
+        Height = 320;
 
+        // === 1. Header Bar ===
         _headerPanel = new Panel
         {
-            Dock = DockStyle.Top,
-            Height = 36,
+            Location = new Point(14, 10),
+            Size = new Size(Width - 28, 34),
             BackColor = Color.Transparent,
             Cursor = Cursors.SizeAll
         };
@@ -87,7 +96,7 @@ public sealed class PopupForm : Form
             AgTheme.PaintLogoBadge(g, new RectangleF(0, 5, 24, 24));
 
             using var titleFont = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold);
-            AgTheme.DrawSharpTransparentText(g, "ZF翻译", titleFont, new Rectangle(31, 6, 120, 22), AgTheme.Fg);
+            AgTheme.DrawSharpTransparentText(g, "ZF翻译 · 双语对照", titleFont, new Rectangle(31, 6, 150, 22), AgTheme.Fg);
         };
 
         _closeButton = new AgPillButton
@@ -95,10 +104,8 @@ public sealed class PopupForm : Form
             Text = "×",
             Variant = AgButtonVariant.Ghost,
             CornerRadius = 8,
-            Width = 28,
-            Height = 28,
-            Font = new Font("Segoe UI", 12f),
-            Dock = DockStyle.Right
+            Size = new Size(28, 26),
+            Font = new Font("Segoe UI", 11.5f)
         };
         _closeButton.Click += (_, _) => HidePopup();
 
@@ -107,10 +114,8 @@ public sealed class PopupForm : Form
             Text = "📌",
             Variant = AgButtonVariant.Ghost,
             CornerRadius = 8,
-            Width = 30,
-            Height = 28,
-            Font = new Font("Segoe UI Emoji", 8.5f),
-            Dock = DockStyle.Right
+            Size = new Size(28, 26),
+            Font = new Font("Segoe UI Emoji", 8.5f)
         };
         _pinButton.Click += (_, _) =>
         {
@@ -122,9 +127,8 @@ public sealed class PopupForm : Form
         _quickLangSeg = new AgSegmentedControl
         {
             Items = QuickLangs.Select(x => x.ShortLabel).ToArray(),
-            Width = 148,
-            Height = 28,
-            Font = new Font("Microsoft YaHei UI", 8.25f)
+            Size = new Size(148, 26),
+            Font = new Font("Microsoft YaHei UI", 8.5f)
         };
         _quickLangSeg.SelectedIndexChanged += async (_, _) =>
         {
@@ -134,78 +138,102 @@ public sealed class PopupForm : Form
                 await RetranslateRequested(_currentSourceText, code);
         };
 
-        var segHost = new Panel { Dock = DockStyle.Right, Width = 156, Padding = new Padding(0, 3, 8, 5), BackColor = Color.Transparent };
-        segHost.Controls.Add(_quickLangSeg);
-
-        var pinHost = new Panel { Dock = DockStyle.Right, Width = 32, Padding = new Padding(0, 3, 2, 5), BackColor = Color.Transparent };
-        pinHost.Controls.Add(_pinButton);
-
-        var closeHost = new Panel { Dock = DockStyle.Right, Width = 30, Padding = new Padding(0, 3, 0, 5), BackColor = Color.Transparent };
-        closeHost.Controls.Add(_closeButton);
-
-        _headerPanel.Controls.Add(segHost);
-        _headerPanel.Controls.Add(pinHost);
-        _headerPanel.Controls.Add(closeHost);
+        _headerPanel.Controls.AddRange([_quickLangSeg, _pinButton, _closeButton]);
         WireDrag(_headerPanel);
 
-        _bodyCard = new AgGlassCard
+        // === 2. Source Text Card (Full scrollable original text) ===
+        _sourceCard = new AgGlassCard
         {
-            Dock = DockStyle.Fill,
-            CornerRadius = 13,
-            Padding = new Padding(12, 9, 10, 10)
+            CornerRadius = 12,
+            UseInputSurface = true
         };
 
-        _sourcePreviewLabel = new Label
+        _sourceTagLabel = new Label
         {
-            Dock = DockStyle.Top,
-            Height = 20,
+            Text = "原文",
+            Font = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Bold),
             ForeColor = AgTheme.Muted,
-            Font = new Font("Microsoft YaHei UI", 9f),
-            AutoEllipsis = true,
-            BackColor = _bodyCard.EffectiveSurfaceColor
+            BackColor = _sourceCard.EffectiveSurfaceColor,
+            AutoSize = true,
+            Location = new Point(11, 7)
         };
 
-        _dividerLine = new Panel { Dock = DockStyle.Top, Height = 9, BackColor = Color.Transparent };
-        _dividerLine.Paint += (_, e) =>
+        _copySourceBtn = new AgPillButton
         {
-            using var pen = new Pen(AgTheme.Border, 1f);
-            e.Graphics.DrawLine(pen, 0, 4, _dividerLine.Width, 4);
+            Text = "复制原文",
+            Variant = AgButtonVariant.Ghost,
+            CornerRadius = 6,
+            Size = new Size(64, 20),
+            Font = new Font("Microsoft YaHei UI", 8.25f, FontStyle.Regular)
+        };
+        _copySourceBtn.Click += async (_, _) =>
+        {
+            if (string.IsNullOrEmpty(_currentSourceText)) return;
+            ClipboardHelper.SafeSetText(_currentSourceText);
+            _copySourceBtn.Text = "✓ 已复制";
+            await Task.Delay(800);
+            if (!IsDisposed) _copySourceBtn.Text = "复制原文";
         };
 
-        _resultBox = new RichTextBox
+        _sourceBox = new RichTextBox
         {
-            Dock = DockStyle.Fill,
             ReadOnly = true,
             BorderStyle = BorderStyle.None,
-            BackColor = AgTheme.TintedCardBg,
-            ForeColor = AgTheme.Fg,
-            Font = new Font("Microsoft YaHei UI", 11f),
+            BackColor = _sourceCard.EffectiveSurfaceColor,
+            ForeColor = AgTheme.FgSoft,
+            Font = new Font("Microsoft YaHei UI", 9.5f),
             ScrollBars = RichTextBoxScrollBars.Vertical,
             WordWrap = true,
             DetectUrls = false,
             TabStop = false
         };
-        _resultBox.KeyDown += (_, e) =>
+        _sourceBox.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) HidePopup(); };
+
+        _sourceCard.Controls.AddRange([_sourceTagLabel, _copySourceBtn, _sourceBox]);
+
+        // === 3. Translated Result Card (Full scrollable translated text) ===
+        _resultCard = new AgGlassCard
         {
-            if (e.KeyCode == Keys.Escape) HidePopup();
+            CornerRadius = 12
         };
 
-        _bodyCard.Controls.Add(_resultBox);
-        _bodyCard.Controls.Add(_dividerLine);
-        _bodyCard.Controls.Add(_sourcePreviewLabel);
+        _resultTagLabel = new Label
+        {
+            Text = "译文",
+            Font = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Bold),
+            ForeColor = AgTheme.Accent,
+            BackColor = _resultCard.EffectiveSurfaceColor,
+            AutoSize = true,
+            Location = new Point(11, 7)
+        };
 
+        _resultBox = new RichTextBox
+        {
+            ReadOnly = true,
+            BorderStyle = BorderStyle.None,
+            BackColor = _resultCard.EffectiveSurfaceColor,
+            ForeColor = AgTheme.Fg,
+            Font = new Font("Microsoft YaHei UI", 10.75f),
+            ScrollBars = RichTextBoxScrollBars.Vertical,
+            WordWrap = true,
+            DetectUrls = false,
+            TabStop = false
+        };
+        _resultBox.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) HidePopup(); };
+
+        _resultCard.Controls.AddRange([_resultTagLabel, _resultBox]);
+
+        // === 4. Footer Bar ===
         _footerPanel = new Panel
         {
-            Dock = DockStyle.Bottom,
-            Height = 40,
-            Padding = new Padding(0, 10, 0, 0),
+            Height = 32,
             BackColor = Color.Transparent
         };
         _footerPanel.Paint += (_, e) =>
         {
             var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            int cy = 10 + (_footerPanel.Height - 10) / 2;
+            AgTheme.ConfigureHighQuality(g);
+            int cy = _footerPanel.Height / 2;
             using var glow = new SolidBrush(Color.FromArgb(65, _statusDotColor));
             g.FillEllipse(glow, 0, cy - 6, 12, 12);
             using var dot = new SolidBrush(_statusDotColor);
@@ -214,40 +242,35 @@ public sealed class PopupForm : Form
 
         _metaLabel = new Label
         {
-            Dock = DockStyle.Fill,
             ForeColor = AgTheme.Muted,
-            Font = new Font("Microsoft YaHei UI", 8.5f),
+            Font = new Font("Microsoft YaHei UI", 8.75f),
             TextAlign = ContentAlignment.MiddleLeft,
-            Padding = new Padding(16, 0, 0, 0),
-            BackColor = Color.Transparent
+            AutoEllipsis = true,
+            BackColor = Color.Transparent,
+            Location = new Point(16, 4),
+            Height = 24
         };
 
-        _copyButton = new AgPillButton
+        _speakButton = new AgPillButton
         {
-            Text = "复制",
-            Variant = AgButtonVariant.Primary,
-            CornerRadius = 9,
-            Width = 74,
-            Height = 30,
-            Dock = DockStyle.Right
+            Text = "朗读",
+            Variant = AgButtonVariant.Secondary,
+            CornerRadius = 8,
+            Size = new Size(56, 28)
         };
-        _copyButton.Click += async (_, _) =>
+        _speakButton.Click += async (_, _) =>
         {
             if (string.IsNullOrEmpty(_currentTranslatedText)) return;
-            ClipboardHelper.SafeSetText(_currentTranslatedText);
-            _copyButton.Text = "✓ 已复制";
-            await Task.Delay(900);
-            if (!IsDisposed) _copyButton.Text = "复制";
+            if (SpeakRequested != null)
+                await SpeakRequested(_currentTranslatedText, _currentTargetLang);
         };
 
         _replaceButton = new AgPillButton
         {
             Text = "替换",
             Variant = AgButtonVariant.Secondary,
-            CornerRadius = 9,
-            Width = 60,
-            Height = 30,
-            Dock = DockStyle.Right
+            CornerRadius = 8,
+            Size = new Size(58, 28)
         };
         _replaceButton.Click += async (_, _) =>
         {
@@ -258,38 +281,26 @@ public sealed class PopupForm : Form
                 await ReplaceRequested(text);
         };
 
-        _speakButton = new AgPillButton
+        _copyButton = new AgPillButton
         {
-            Text = "朗读",
-            Variant = AgButtonVariant.Secondary,
-            CornerRadius = 9,
-            Width = 58,
-            Height = 30,
-            Dock = DockStyle.Right
+            Text = "复制译文",
+            Variant = AgButtonVariant.Primary,
+            CornerRadius = 8,
+            Size = new Size(82, 28)
         };
-        _speakButton.Click += async (_, _) =>
+        _copyButton.Click += async (_, _) =>
         {
             if (string.IsNullOrEmpty(_currentTranslatedText)) return;
-            if (SpeakRequested != null)
-                await SpeakRequested(_currentTranslatedText, _currentTargetLang);
+            ClipboardHelper.SafeSetText(_currentTranslatedText);
+            _copyButton.Text = "✓ 已复制";
+            await Task.Delay(900);
+            if (!IsDisposed) _copyButton.Text = "复制译文";
         };
 
-        var gap1 = new Panel { Dock = DockStyle.Right, Width = 6, BackColor = Color.Transparent };
-        var gap2 = new Panel { Dock = DockStyle.Right, Width = 6, BackColor = Color.Transparent };
+        _footerPanel.Controls.AddRange([_metaLabel, _speakButton, _replaceButton, _copyButton]);
+        Controls.AddRange([_headerPanel, _sourceCard, _resultCard, _footerPanel]);
 
-        _footerPanel.Controls.Add(_metaLabel);
-        _footerPanel.Controls.Add(_speakButton);
-        _footerPanel.Controls.Add(gap2);
-        _footerPanel.Controls.Add(_replaceButton);
-        _footerPanel.Controls.Add(gap1);
-        _footerPanel.Controls.Add(_copyButton);
-
-        var bodyHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 6, 0, 0), BackColor = Color.Transparent };
-        bodyHost.Controls.Add(_bodyCard);
-
-        Controls.Add(bodyHost);
-        Controls.Add(_headerPanel);
-        Controls.Add(_footerPanel);
+        LayoutCards("...", "...");
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -301,9 +312,7 @@ public sealed class PopupForm : Form
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-
-        // Full theme backdrop (gradient + dual nebula blobs)
+        AgTheme.ConfigureHighQuality(g);
         AgTheme.PaintThemeBackdrop(g, ClientRectangle);
 
         using var borderPen = new Pen(AgTheme.Blend(AgTheme.Accent, AgTheme.Border, 0.34f), 1f);
@@ -318,10 +327,20 @@ public sealed class PopupForm : Form
     {
         BackColor = AgTheme.ModalBg;
         ForeColor = AgTheme.Fg;
-        _sourcePreviewLabel.ForeColor = AgTheme.Muted;
-        _sourcePreviewLabel.BackColor = _bodyCard.EffectiveSurfaceColor;
-        _resultBox.BackColor = AgTheme.TintedCardBg;
+
+        var srcBg = _sourceCard.EffectiveSurfaceColor;
+        var resBg = _resultCard.EffectiveSurfaceColor;
+
+        _sourceTagLabel.ForeColor = AgTheme.Muted;
+        _sourceTagLabel.BackColor = srcBg;
+        _sourceBox.BackColor = srcBg;
+        _sourceBox.ForeColor = AgTheme.FgSoft;
+
+        _resultTagLabel.ForeColor = AgTheme.Accent;
+        _resultTagLabel.BackColor = resBg;
+        _resultBox.BackColor = resBg;
         _resultBox.ForeColor = AgTheme.Fg;
+
         _metaLabel.ForeColor = AgTheme.Muted;
 
         if (IsHandleCreated)
@@ -330,8 +349,9 @@ public sealed class PopupForm : Form
         Invalidate(true);
         _headerPanel.Invalidate();
         _quickLangSeg.Invalidate();
-        _bodyCard.Invalidate();
-        _dividerLine.Invalidate();
+        _sourceCard.Invalidate();
+        _copySourceBtn.Invalidate();
+        _resultCard.Invalidate();
         _copyButton.Invalidate();
         _replaceButton.Invalidate();
         _speakButton.Invalidate();
@@ -356,18 +376,19 @@ public sealed class PopupForm : Form
         _statusDotColor = AgTheme.Accent;
 
         SelectQuickLang(targetLang);
-        _sourcePreviewLabel.Text = sourceText.Replace('\r', ' ').Replace('\n', ' ');
+        UpdateTargetTagLabel(targetLang);
+        _sourceBox.Text = sourceText;
         _resultBox.ForeColor = AgTheme.Muted;
         _resultBox.Text = "✦ 极光多引擎并发翻译中...";
         _metaLabel.Text = "Google + Bing 竞速中...";
-        _copyButton.Text = "复制";
+        _copyButton.Text = "复制译文";
         _copyButton.Enabled = false;
         _replaceButton.Enabled = false;
         _speakButton.Enabled = false;
         _speakButton.Text = "朗读";
         _speakButton.ActiveHighlight = false;
 
-        ResizeToFit("✦ 极光多引擎并发翻译中...");
+        LayoutCards(sourceText, "✦ 极光多引擎并发翻译中...");
         PositionNearAnchor(anchor);
 
         if (!Visible)
@@ -390,7 +411,8 @@ public sealed class PopupForm : Form
         _statusDotColor = AgTheme.Success;
 
         SelectQuickLang(result.TargetLang);
-        _sourcePreviewLabel.Text = result.SourceText.Replace('\r', ' ').Replace('\n', ' ');
+        UpdateTargetTagLabel(result.TargetLang);
+        _sourceBox.Text = result.SourceText;
         _resultBox.ForeColor = AgTheme.Fg;
         _resultBox.Text = result.TranslatedText;
         _metaLabel.Text = result.FromCache
@@ -400,7 +422,7 @@ public sealed class PopupForm : Form
         _replaceButton.Enabled = true;
         _speakButton.Enabled = true;
 
-        ResizeToFit(result.TranslatedText);
+        LayoutCards(result.SourceText, result.TranslatedText);
         KeepInsideScreen();
         _footerPanel.Invalidate();
     }
@@ -415,7 +437,7 @@ public sealed class PopupForm : Form
         _copyButton.Enabled = false;
         _replaceButton.Enabled = false;
         _speakButton.Enabled = false;
-        ResizeToFit(message);
+        LayoutCards(_currentSourceText, message);
         KeepInsideScreen();
         _footerPanel.Invalidate();
     }
@@ -425,6 +447,13 @@ public sealed class PopupForm : Form
         StopSpeakRequested?.Invoke();
         UninstallOutsideClickHook();
         Hide();
+    }
+
+    private void UpdateTargetTagLabel(string langCode)
+    {
+        var match = QuickLangs.FirstOrDefault(x => x.Code.Equals(langCode, StringComparison.OrdinalIgnoreCase));
+        var label = string.IsNullOrEmpty(match.FullLabel) ? langCode : match.FullLabel;
+        _resultTagLabel.Text = $"译文 · {label}";
     }
 
     private void SelectQuickLang(string langCode)
@@ -441,19 +470,63 @@ public sealed class PopupForm : Form
         }
     }
 
-    private void ResizeToFit(string text)
+    /// <summary>根据原文与译文实际长度自适应双卡高度，长文自动出现滚动条，绝不截断成单行</summary>
+    private void LayoutCards(string sourceText, string translatedText)
     {
-        int targetWidth = text.Length > 110 ? 500 : 448;
-        int innerWidth = targetWidth - 62;
+        int maxLen = Math.Max(sourceText.Length, translatedText.Length);
+        int targetWidth = maxLen > 120 ? 520 : 468;
+        int padX = 14;
+        int cardW = targetWidth - padX * 2;
+        int innerTextW = cardW - 24;
+
+        var (srcTextH, srcNeedScroll) = MeasureBoxHeight(sourceText, _sourceBox.Font, innerTextW, minH: 38, maxH: 140);
+        var (resTextH, resNeedScroll) = MeasureBoxHeight(translatedText, _resultBox.Font, innerTextW, minH: 48, maxH: 230);
+
+        _sourceBox.ScrollBars = srcNeedScroll ? RichTextBoxScrollBars.Vertical : RichTextBoxScrollBars.None;
+        _resultBox.ScrollBars = resNeedScroll ? RichTextBoxScrollBars.Vertical : RichTextBoxScrollBars.None;
+
+        int srcCardH = srcTextH + 34;
+        int resCardH = resTextH + 36;
+
+        // Header positions
+        _headerPanel.SetBounds(padX, 10, cardW, 34);
+        _closeButton.Location = new Point(cardW - 28, 4);
+        _pinButton.Location = new Point(cardW - 60, 4);
+        _quickLangSeg.Location = new Point(cardW - 216, 4);
+
+        // Source Card
+        int y = 50;
+        _sourceCard.SetBounds(padX, y, cardW, srcCardH);
+        _copySourceBtn.Location = new Point(cardW - 72, 5);
+        _sourceBox.SetBounds(11, 27, cardW - 22, srcTextH);
+        y += srcCardH + 8;
+
+        // Result Card
+        _resultCard.SetBounds(padX, y, cardW, resCardH);
+        _resultBox.SetBounds(11, 28, cardW - 22, resTextH);
+        y += resCardH + 10;
+
+        // Footer Bar
+        _footerPanel.SetBounds(padX, y, cardW, 32);
+        _copyButton.Location = new Point(cardW - 82, 2);
+        _replaceButton.Location = new Point(cardW - 146, 2);
+        _speakButton.Location = new Point(cardW - 208, 2);
+        _metaLabel.Width = Math.Max(80, cardW - 230);
+
+        Size = new Size(targetWidth, y + 42);
+    }
+
+    private static (int Height, bool NeedsScroll) MeasureBoxHeight(string text, Font font, int maxWidth, int minH, int maxH)
+    {
+        if (string.IsNullOrEmpty(text)) return (minH, false);
         var measured = TextRenderer.MeasureText(
             text,
-            _resultBox.Font,
-            new Size(innerWidth, int.MaxValue),
+            font,
+            new Size(maxWidth, int.MaxValue),
             TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl);
-
-        int contentHeight = Math.Clamp(measured.Height + 22, 54, 280);
-        int totalHeight = contentHeight + 148;
-        Size = new Size(targetWidth, totalHeight);
+        int padded = (int)Math.Ceiling(measured.Height * 1.18) + 14;
+        if (padded > maxH) return (maxH, true);
+        return (Math.Max(padded, minH), false);
     }
 
     private void PositionNearAnchor(Point anchor)
@@ -524,18 +597,11 @@ public sealed class PopupForm : Form
     {
         ctrl.MouseDown += (_, e) =>
         {
-            if (e.Button == MouseButtons.Left)
-            {
-                _dragging = true;
-                _dragStart = e.Location;
-            }
+            if (e.Button == MouseButtons.Left) { _dragging = true; _dragStart = e.Location; }
         };
         ctrl.MouseMove += (_, e) =>
         {
-            if (_dragging)
-            {
-                Location = new Point(Left + e.X - _dragStart.X, Top + e.Y - _dragStart.Y);
-            }
+            if (_dragging) Location = new Point(Left + e.X - _dragStart.X, Top + e.Y - _dragStart.Y);
         };
         ctrl.MouseUp += (_, _) => _dragging = false;
     }

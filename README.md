@@ -89,6 +89,7 @@ dotnet publish FlashTranslate.csproj -c Release -r win-x64 -p:SelfContained=true
 
 ---
 
-## 📄 开源协议
+## 📄 开源协议与免责声明
 
-本项目基于 [MIT License](LICENSE) 开源。
+本项目基于 [MIT License](LICENSE) 开源，仅供个人学习、日常阅读与效率提升使用。  
+本工具为纯本地客户端直连，不收集用户数据，也不经过作者中转服务器；免费翻译服务由各第三方平台网页公开接口提供，请勿用于高频自动化爬虫或商业滥用。

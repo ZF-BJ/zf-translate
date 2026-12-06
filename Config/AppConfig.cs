@@ -37,7 +37,7 @@ public sealed class HotkeySetting
 
 public sealed class AppConfig
 {
-    public const string CurrentVersion = "1.1.0";
+    public const string CurrentVersion = "1.1.1";
 
     public HotkeySetting PopupHotkey { get; set; } = new(0x0001, Keys.Q);   // Alt + Q
     public HotkeySetting ReplaceHotkey { get; set; } = new(0x0001, Keys.T); // Alt + T

@@ -689,7 +689,7 @@ public sealed class AgPillButton : Control
                : ActiveHighlight ? AgTheme.Accent
                : _hovered ? AgTheme.Fg : AgTheme.FgSoft;
 
-        if (Variant == AgButtonVariant.Primary)
+        if (Variant == AgButtonVariant.Primary || (Variant == AgButtonVariant.Ghost && !ActiveHighlight && !_hovered))
             AgTheme.DrawSharpTransparentText(g, Text, Font, textBounds, fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         else
             AgTheme.DrawSharpText(g, Text, Font, textBounds, fg, textBack);
