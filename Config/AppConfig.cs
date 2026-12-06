@@ -38,13 +38,13 @@ public sealed class HotkeySetting
 
 public sealed class AppConfig
 {
-    public const string CurrentVersion = "1.1.5";
+    public const string CurrentVersion = "1.1.6";
 
-    /// <summary>配置热键方案版本：2 = 默认升级为全网零冲突的 `+Q / `+T / `+S</summary>
-    public int HotkeySchemaVersion { get; set; } = 2;
+    /// <summary>配置热键方案版本：3 = 默认采用黄金左手键位 `+Q / `+W / `+S</summary>
+    public int HotkeySchemaVersion { get; set; } = 3;
 
     public HotkeySetting PopupHotkey { get; set; } = new(0x1000, Keys.Q);   // ` + Q
-    public HotkeySetting ReplaceHotkey { get; set; } = new(0x1000, Keys.T); // ` + T
+    public HotkeySetting ReplaceHotkey { get; set; } = new(0x1000, Keys.W); // ` + W
     public HotkeySetting OcrHotkey { get; set; } = new(0x1000, Keys.S);     // ` + S
 
     /// <summary>中文翻成哪种外语（默认 en）</summary>
@@ -99,19 +99,19 @@ public sealed class AppConfig
                 if (cfg != null)
                 {
                     cfg.PopupHotkey ??= new(0x1000, Keys.Q);
-                    cfg.ReplaceHotkey ??= new(0x1000, Keys.T);
+                    cfg.ReplaceHotkey ??= new(0x1000, Keys.W);
                     cfg.OcrHotkey ??= new(0x1000, Keys.S);
 
-                    // Auto-migrate legacy v1 configs (Alt+Q/T/S which conflicted with Antigravity Studio Alt+S)
-                    if (cfg.HotkeySchemaVersion < 2)
+                    // Auto-migrate legacy defaults to `+Q / `+W / `+S
+                    if (cfg.HotkeySchemaVersion < 3)
                     {
                         if (cfg.PopupHotkey.Modifiers == 0x0001 && cfg.PopupHotkey.Key == (uint)Keys.Q)
                             cfg.PopupHotkey = new(0x1000, Keys.Q);
-                        if (cfg.ReplaceHotkey.Modifiers == 0x0001 && cfg.ReplaceHotkey.Key == (uint)Keys.T)
-                            cfg.ReplaceHotkey = new(0x1000, Keys.T);
+                        if ((cfg.ReplaceHotkey.Modifiers == 0x0001 || cfg.ReplaceHotkey.Modifiers == 0x1000) && cfg.ReplaceHotkey.Key == (uint)Keys.T)
+                            cfg.ReplaceHotkey = new(0x1000, Keys.W);
                         if (cfg.OcrHotkey.Modifiers == 0x0001 && cfg.OcrHotkey.Key == (uint)Keys.S)
                             cfg.OcrHotkey = new(0x1000, Keys.S);
-                        cfg.HotkeySchemaVersion = 2;
+                        cfg.HotkeySchemaVersion = 3;
                         cfg.Save();
                     }
                     return cfg;

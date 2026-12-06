@@ -6,8 +6,8 @@ using FlashTranslate.Services;
 namespace FlashTranslate.UI;
 
 /// <summary>
-/// ZF翻译 · Antigravity Studio 极光控制中心 (v1.1.0)
-/// 三热键（划词/替换/截图OCR）+ 8套深浅主题 + 7色调色 + 检查更新 + 赞助作者
+/// ZF翻译 · Antigravity Studio 极光控制中心
+/// 全窗 WS_EX_COMPOSITED 零屏闪合成 + 120fps 高帧率主题/控件动效 + 实时热键冲突预警
 /// </summary>
 public sealed class SettingsForm : Form
 {
@@ -16,6 +16,7 @@ public sealed class SettingsForm : Form
     private readonly Action _onThemeChanged;
     private readonly Func<bool, Task> _onCheckUpdate;
     private readonly Action<bool> _onRecordingStateChanged;
+    private readonly Func<HotkeySetting, int, string?> _probeConflict;
 
     private readonly Panel _headerPanel;
     private readonly AgTrafficLights _trafficLights;
@@ -27,8 +28,8 @@ public sealed class SettingsForm : Form
     private readonly AgGlassCard _themeCard;
     private readonly AgThemeGrid _themeGrid;
     private readonly AgAccentPicker _accentPicker;
-    private readonly Label _themeBadgeLabel;
-    private readonly Label _accentNameLabel;
+    private readonly AgCardText _themeBadgeLabel;
+    private readonly AgCardText _accentNameLabel;
     private readonly AgGlassCard _engineCard;
     private readonly AgSegmentedControl _engineSeg;
     private readonly AgSegmentedControl _langSeg;
@@ -41,20 +42,24 @@ public sealed class SettingsForm : Form
     private readonly AgGlassCard _playgroundCard;
     private readonly TextBox _tryBox;
     private readonly Panel _footerPanel;
-    private readonly Label _statusLabel;
+    private string _statusText = "三热键已就绪 · 实时生效";
+    private bool _statusUseMuted = true;
+    private Color _statusTextColor = AgTheme.Muted;
     private readonly AgPillButton _sponsorBtn;
     private readonly AgPillButton _hideBtn;
     private readonly AgPillButton _saveBtn;
-
-    private readonly List<Label> _primaryLabels = [];
-    private readonly List<Label> _softLabels = [];
-    private readonly List<Label> _mutedLabels = [];
-    private readonly List<(Label Label, AgGlassCard Card)> _cardLabels = [];
 
     private Point _dragStart;
     private bool _dragging;
     private bool _tryBoxFocused;
     private Color _statusDotColor = AgTheme.Success;
+    private bool _lastDwmIsLight;
+
+    private static readonly Font HeaderTitleFont = new("Microsoft YaHei UI", 13f, FontStyle.Bold);
+    private static readonly Font HeaderSubFont = new("Microsoft YaHei UI", 9f);
+    private static readonly Font CardBodyFont = new("Microsoft YaHei UI", 9f, FontStyle.Regular);
+    private static readonly Font CardBoldFont = new("Microsoft YaHei UI", 9f, FontStyle.Bold);
+    private static readonly Font CardTitleFont = new("Microsoft YaHei UI", 9.5f, FontStyle.Bold);
 
     private static readonly (string Code, string Label)[] ForeignLanguages =
     [
@@ -65,25 +70,41 @@ public sealed class SettingsForm : Form
         ("de", "DE 德语")
     ];
 
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var cp = base.CreateParams;
+            // Full-window atomic compositing: eliminates all flicker/tearing across children!
+            cp.ExStyle |= Win32.WS_EX_COMPOSITED;
+            return cp;
+        }
+    }
+
     public SettingsForm(
         AppConfig config,
         Icon appIcon,
         Action onSaved,
         Action onThemeChanged,
         Func<bool, Task> onCheckUpdate,
-        Action<bool> onRecordingStateChanged)
+        Action<bool> onRecordingStateChanged,
+        Func<HotkeySetting, int, string?> probeConflict)
     {
         _config = config;
         _onSaved = onSaved;
         _onThemeChanged = onThemeChanged;
         _onCheckUpdate = onCheckUpdate;
         _onRecordingStateChanged = onRecordingStateChanged;
+        _probeConflict = probeConflict;
+        _lastDwmIsLight = AgTheme.IsLight;
 
         Text = "ZF翻译 · Antigravity Control Center";
         Icon = appIcon;
         AutoScaleMode = AutoScaleMode.None;
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.CenterScreen;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
+                 ControlStyles.OptimizedDoubleBuffer | ControlStyles.Opaque, true);
         DoubleBuffered = true;
         BackColor = AgTheme.ModalBg;
         ForeColor = AgTheme.Fg;
@@ -91,11 +112,11 @@ public sealed class SettingsForm : Form
         ClientSize = new Size(572, 782);
 
         // === 1. Top Aurora Header ===
-        _headerPanel = new Panel
+        _headerPanel = new DoubleBufferedPanel
         {
             Location = new Point(1, 1),
             Size = new Size(ClientSize.Width - 2, 86),
-            BackColor = Color.Transparent,
+            Tag = "header",
             Cursor = Cursors.SizeAll
         };
         _headerPanel.Paint += PaintHeader;
@@ -108,23 +129,17 @@ public sealed class SettingsForm : Form
         {
             Text = $"✦ 检查更新 v{AppConfig.CurrentVersion}",
             Variant = AgButtonVariant.Secondary,
-            CornerRadius = 11,
-            Size = new Size(146, 25),
-            Location = new Point(_headerPanel.Width - 164, 11),
+            CornerRadius = 12,
+            Size = new Size(148, 28),
+            Location = new Point(_headerPanel.Width - 166, 38),
             Font = new Font("Microsoft YaHei UI", 8.75f, FontStyle.Bold)
         };
         _updateBtn.Click += async (_, _) =>
         {
             _updateBtn.Enabled = false;
             _updateBtn.Text = "正在检查...";
-            try
-            {
-                await _onCheckUpdate(true);
-            }
-            finally
-            {
-                if (!IsDisposed) _updateBtn.Enabled = true;
-            }
+            try { await _onCheckUpdate(true); }
+            finally { if (!IsDisposed) _updateBtn.Enabled = true; }
         };
 
         _headerPanel.Controls.AddRange([_trafficLights, _updateBtn]);
@@ -134,7 +149,7 @@ public sealed class SettingsForm : Form
         int cardW = ClientSize.Width - padX * 2;
         int y = 96;
 
-        // === 2. Highlighted Tri-Hotkey Card (Popup / Replace / OCR) ===
+        // === 2. Highlighted Tri-Hotkey Card ===
         _hotkeyCard = new AgGlassCard
         {
             Location = new Point(padX, y),
@@ -143,26 +158,30 @@ public sealed class SettingsForm : Form
             Highlighted = true
         };
 
-        int colW = (cardW - 30 - 20) / 3; // 3 even columns with 10px gap
+        int colW = (cardW - 30 - 20) / 3;
         int x1 = 15;
         int x2 = x1 + colW + 10;
         int x3 = x2 + colW + 10;
 
-        AddPrimaryLabel(_hotkeyCard, "看别人 · 划词", x1, 10);
-        AddMutedLabel(_hotkeyCard, "选中秒弹浮岛", x1, 28);
+        AddLabel(_hotkeyCard, "看别人 · 划词", x1, 9, colW, 20, AgTextRole.Primary, bold: true, size: 9.5f);
+        AddLabel(_hotkeyCard, "选中秒弹浮岛", x1, 28, colW, 18, AgTextRole.Muted);
         _popupKeyPill = new AgHotkeyPill(_config.PopupHotkey) { Location = new Point(x1, 48), Size = new Size(colW, 29) };
 
-        AddPrimaryLabel(_hotkeyCard, "发自己 · 替换", x2, 10);
-        AddMutedLabel(_hotkeyCard, "输入框原地翻译", x2, 28);
+        AddLabel(_hotkeyCard, "发自己 · 替换", x2, 9, colW, 20, AgTextRole.Primary, bold: true, size: 9.5f);
+        AddLabel(_hotkeyCard, "输入框原地翻译", x2, 28, colW, 18, AgTextRole.Muted);
         _replaceKeyPill = new AgHotkeyPill(_config.ReplaceHotkey) { Location = new Point(x2, 48), Size = new Size(colW, 29) };
 
-        AddPrimaryLabel(_hotkeyCard, "看图片 · OCR", x3, 10);
-        AddMutedLabel(_hotkeyCard, "截图离线识字翻", x3, 28);
+        AddLabel(_hotkeyCard, "看图片 · OCR", x3, 9, colW, 20, AgTextRole.Primary, bold: true, size: 9.5f);
+        AddLabel(_hotkeyCard, "截图离线识字翻", x3, 28, colW, 18, AgTextRole.Muted);
         _ocrKeyPill = new AgHotkeyPill(_config.OcrHotkey) { Location = new Point(x3, 48), Size = new Size(colW, 29) };
 
         _popupKeyPill.RecordingStateChanged += r => _onRecordingStateChanged(r);
         _replaceKeyPill.RecordingStateChanged += r => _onRecordingStateChanged(r);
         _ocrKeyPill.RecordingStateChanged += r => _onRecordingStateChanged(r);
+
+        _popupKeyPill.HotkeyChanged += (_, _) => ValidateHotkeysRealtime(showOkMessage: true);
+        _replaceKeyPill.HotkeyChanged += (_, _) => ValidateHotkeysRealtime(showOkMessage: true);
+        _ocrKeyPill.HotkeyChanged += (_, _) => ValidateHotkeysRealtime(showOkMessage: true);
 
         _hotkeyCard.Controls.AddRange([_popupKeyPill, _replaceKeyPill, _ocrKeyPill]);
         y += _hotkeyCard.Height + 10;
@@ -175,19 +194,9 @@ public sealed class SettingsForm : Form
             CornerRadius = 14
         };
 
-        AddMutedLabel(_themeCard, "架构主题 · 8 套预设（深/浅背景同步切换）", 15, 10);
-        _themeBadgeLabel = new Label
-        {
-            Text = AgTheme.Current.Name,
-            Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold),
-            ForeColor = AgTheme.Accent,
-            TextAlign = ContentAlignment.MiddleRight,
-            BackColor = _themeCard.EffectiveSurfaceColor,
-            Location = new Point(cardW - 115, 9),
-            Size = new Size(100, 20)
-        };
-        _themeCard.Controls.Add(_themeBadgeLabel);
-        _cardLabels.Add((_themeBadgeLabel, _themeCard));
+        AddLabel(_themeCard, "架构主题 · 8 套预设（深/浅背景同步切换）", 15, 9, 340, 20, AgTextRole.Muted);
+        _themeBadgeLabel = AddLabel(_themeCard, AgTheme.Current.Name, cardW - 115, 9, 100, 20, AgTextRole.Accent, bold: true,
+            align: TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
 
         _themeGrid = new AgThemeGrid
         {
@@ -197,24 +206,14 @@ public sealed class SettingsForm : Form
         };
         _themeGrid.ThemeChanged += (_, _) =>
         {
-            AgTheme.ActiveThemeIndex = _themeGrid.SelectedIndex;
             _config.ThemeIndex = _themeGrid.SelectedIndex;
-            RefreshAllColors();
-            _onThemeChanged();
+            _themeBadgeLabel.Text = AgTheme.Themes[_themeGrid.SelectedIndex].Name;
+            AgTheme.AnimateTo(this, _themeGrid.SelectedIndex, _accentPicker?.SelectedIndex ?? _config.AccentIndex,
+                RenderAnimationFrame, OnThemeTransitionFinished, durationMs: 250);
         };
 
-        AddMutedLabel(_themeCard, "强调色调色", 15, 124);
-        _accentNameLabel = new Label
-        {
-            Text = $"· {AgTheme.CurrentAccentOption.Name}",
-            Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold),
-            ForeColor = AgTheme.Accent,
-            AutoSize = true,
-            BackColor = _themeCard.EffectiveSurfaceColor,
-            Location = new Point(92, 124)
-        };
-        _themeCard.Controls.Add(_accentNameLabel);
-        _cardLabels.Add((_accentNameLabel, _themeCard));
+        AddLabel(_themeCard, "强调色调色", 15, 123, 76, 20, AgTextRole.Muted);
+        _accentNameLabel = AddLabel(_themeCard, $"· {AgTheme.CurrentAccentOption.Name}", 92, 123, 120, 20, AgTextRole.Accent, bold: true);
 
         _accentPicker = new AgAccentPicker
         {
@@ -223,10 +222,10 @@ public sealed class SettingsForm : Form
         };
         _accentPicker.AccentChanged += (_, _) =>
         {
-            AgTheme.ActiveAccentIndex = _accentPicker.SelectedIndex;
             _config.AccentIndex = _accentPicker.SelectedIndex;
-            RefreshAllColors();
-            _onThemeChanged();
+            _accentNameLabel.Text = $"· {AgTheme.Accents[_accentPicker.SelectedIndex].Name}";
+            AgTheme.AnimateTo(this, _themeGrid.SelectedIndex, _accentPicker.SelectedIndex,
+                RenderAnimationFrame, OnThemeTransitionFinished, durationMs: 220);
         };
 
         _themeCard.Controls.AddRange([_themeGrid, _accentPicker]);
@@ -240,7 +239,7 @@ public sealed class SettingsForm : Form
             CornerRadius = 14
         };
 
-        AddMutedLabel(_engineCard, "免费翻译引擎策略（免 API Key）", 15, 9);
+        AddLabel(_engineCard, "免费翻译引擎策略（免 API Key）", 15, 8, 300, 20, AgTextRole.Muted);
         _engineSeg = new AgSegmentedControl
         {
             Location = new Point(15, 30),
@@ -250,7 +249,7 @@ public sealed class SettingsForm : Form
             SelectedIndex = Math.Clamp((int)_config.Engine, 0, 2)
         };
 
-        AddMutedLabel(_engineCard, "中文翻译目标外语（外语自动译为简体中文）", 15, 65);
+        AddLabel(_engineCard, "中文翻译目标外语（外语自动译为简体中文）", 15, 64, 340, 20, AgTextRole.Muted);
         _langSeg = new AgSegmentedControl
         {
             Location = new Point(15, 85),
@@ -303,7 +302,7 @@ public sealed class SettingsForm : Form
             g.DrawPath(pen, p);
         };
 
-        AddMutedLabel(_playgroundCard, "✦ 体验舱 · 按 `+T 秒替换，选中按 `+Q 双语弹窗，任意处按 `+S 截图 OCR", 12, 7);
+        AddLabel(_playgroundCard, "✦ 体验舱 · 按 `+W 秒替换，选中按 `+Q 双语弹窗，任意处按 `+S 截图 OCR", 12, 6, cardW - 24, 18, AgTextRole.Muted);
 
         _tryBox = new TextBox
         {
@@ -314,23 +313,26 @@ public sealed class SettingsForm : Form
             BackColor = AgTheme.InputBg,
             ForeColor = AgTheme.Fg,
             Font = new Font("Microsoft YaHei UI", 9.5f),
-            Text = "你好，把光标放这里直接按 `+T 试试秒变英文！（键盘左上角波浪键 ` + T）\r\nSelect this line and press `+Q to preview bilingual popup & speech."
+            Text = "你好，把光标放这里直接按 `+W 试试秒变英文！（键盘左上角波浪键 ` + W）\r\nSelect this line and press `+Q to preview bilingual popup & speech."
         };
         _tryBox.GotFocus += (_, _) => { _tryBoxFocused = true; _playgroundCard.Invalidate(); };
         _tryBox.LostFocus += (_, _) => { _tryBoxFocused = false; _playgroundCard.Invalidate(); };
         _playgroundCard.Controls.Add(_tryBox);
 
         // === 7. Bottom Footer Bar ===
-        _footerPanel = new Panel
+        _footerPanel = new DoubleBufferedPanel
         {
             Location = new Point(1, ClientSize.Height - 50),
             Size = new Size(ClientSize.Width - 2, 49),
-            BackColor = AgTheme.FooterBg
+            Tag = "footer"
         };
         _footerPanel.Paint += (_, e) =>
         {
             var g = e.Graphics;
             AgTheme.ConfigureHighQuality(g);
+            using var bg = new SolidBrush(AgTheme.FooterBg);
+            g.FillRectangle(bg, _footerPanel.ClientRectangle);
+
             using var line = new Pen(AgTheme.Border, 1f);
             g.DrawLine(line, 0, 0, _footerPanel.Width, 0);
 
@@ -339,18 +341,10 @@ public sealed class SettingsForm : Form
             g.FillEllipse(halo, 18, cy - 6, 12, 12);
             using var dot = new SolidBrush(_statusDotColor);
             g.FillEllipse(dot, 20.5f, cy - 3.5f, 7, 7);
-        };
 
-        _statusLabel = new Label
-        {
-            Text = "三热键已就绪 · 实时生效",
-            Font = new Font("Microsoft YaHei UI", 9f),
-            ForeColor = AgTheme.Muted,
-            Location = new Point(36, 13),
-            Size = new Size(204, 22),
-            TextAlign = ContentAlignment.MiddleLeft,
-            AutoEllipsis = true,
-            BackColor = AgTheme.FooterBg
+            var statusFg = _statusUseMuted ? AgTheme.Muted : _statusTextColor;
+            AgTheme.DrawSharpText(g, _statusText, CardBodyFont, new Rectangle(36, 13, 204, 22),
+                statusFg, AgTheme.FooterBg, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
         };
 
         _sponsorBtn = new AgPillButton
@@ -389,8 +383,7 @@ public sealed class SettingsForm : Form
         };
         _saveBtn.Click += SaveClicked;
 
-        _footerPanel.Controls.AddRange([_statusLabel, _sponsorBtn, _hideBtn, _saveBtn]);
-
+        _footerPanel.Controls.AddRange([_sponsorBtn, _hideBtn, _saveBtn]);
         Controls.AddRange([_headerPanel, _hotkeyCard, _themeCard, _engineCard, _behaviorCard, _playgroundCard, _footerPanel]);
 
         FormClosing += (_, e) =>
@@ -412,10 +405,7 @@ public sealed class SettingsForm : Form
         {
             _updateBtn.Text = $"✦ 检查更新 v{AppConfig.CurrentVersion}";
             _updateBtn.ActiveHighlight = false;
-            _statusDotColor = AgTheme.Warning;
-            _statusLabel.ForeColor = AgTheme.Warning;
-            _statusLabel.Text = errorText;
-            _footerPanel.Invalidate();
+            SetFooterStatus(errorText, AgTheme.Warning);
             return;
         }
 
@@ -425,10 +415,7 @@ public sealed class SettingsForm : Form
         {
             _updateBtn.Text = $"✦ 发现新版 v{result.LatestVersion}";
             _updateBtn.ActiveHighlight = true;
-            _statusDotColor = AgTheme.Success;
-            _statusLabel.ForeColor = AgTheme.Success;
-            _statusLabel.Text = $"发现新版本 v{result.LatestVersion}，点右上角更新";
-            _footerPanel.Invalidate();
+            SetFooterStatus($"发现新版本 v{result.LatestVersion}，点右上角更新", AgTheme.Success);
         }
         else
         {
@@ -438,17 +425,35 @@ public sealed class SettingsForm : Form
         _updateBtn.Invalidate();
     }
 
+    private void SetFooterStatus(string text, Color color, bool mutedText = false)
+    {
+        _statusDotColor = color;
+        _statusUseMuted = mutedText;
+        _statusTextColor = color;
+        _statusText = text;
+        _footerPanel.Invalidate();
+    }
+
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
         Win32.ApplyWin11DarkRoundedCorners(Handle, AgTheme.IsLight);
     }
 
-    protected override void OnPaintBackground(PaintEventArgs e)
+    protected override void OnPaintBackground(PaintEventArgs e) { }
+
+    protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        AgTheme.ConfigureHighQuality(g);
-        AgTheme.PaintThemeBackdrop(g, ClientRectangle);
+        var state = g.Save();
+        // Exclude all opaque top-level cards/header/footer so GDI+ only scales the 8% visible margin gutters!
+        for (int i = 0; i < Controls.Count; i++)
+        {
+            var c = Controls[i];
+            if (c.Visible) g.ExcludeClip(c.Bounds);
+        }
+        AgTheme.DrawCachedBackdrop(g, ClientRectangle);
+        g.Restore(state);
 
         using var borderPen = new Pen(AgTheme.Blend(AgTheme.Accent, AgTheme.Border, 0.28f), 1f);
         g.DrawRectangle(borderPen, 0, 0, Width - 1, Height - 1);
@@ -457,9 +462,9 @@ public sealed class SettingsForm : Form
     private void PaintHeader(object? sender, PaintEventArgs e)
     {
         var g = e.Graphics;
-        AgTheme.ConfigureHighQuality(g);
+        AgTheme.DrawCachedHeaderBackdrop(g, _headerPanel.ClientRectangle);
 
-        AgTheme.PaintAuroraHeaderGlow(g, _headerPanel.ClientRectangle, 0.26f);
+        AgTheme.ConfigureHighQuality(g);
 
         int sheenAlpha = AgTheme.IsLight ? 160 : 40;
         using var sheen = new Pen(Color.FromArgb(sheenAlpha, 255, 255, 255), 1f);
@@ -470,140 +475,135 @@ public sealed class SettingsForm : Form
 
         AgTheme.PaintLogoBadge(g, new RectangleF(18, 37, 34, 34));
 
-        using var titleFont = new Font("Microsoft YaHei UI", 13f, FontStyle.Bold);
-        using var subFont = new Font("Microsoft YaHei UI", 9f);
-        AgTheme.DrawSharpTransparentText(g, "ZF翻译", titleFont, new Rectangle(61, 33, 200, 24), AgTheme.Fg);
-        AgTheme.DrawSharpTransparentText(g, $"Antigravity 极光风格 · {AgTheme.Current.Name} · 全局双向 + OCR", subFont, new Rectangle(61, 57, 315, 20), AgTheme.Muted);
-
-        // Right lower shortcut hint pill
-        var kbdRect = new RectangleF(_headerPanel.Width - 196, 44, 178, 25);
-        using var kp = AgTheme.RoundedRect(kbdRect, 7);
-        using var kFill = new SolidBrush(AgTheme.CardBg);
-        g.FillPath(kFill, kp);
-        using var kPen = new Pen(AgTheme.Border, 1f);
-        g.DrawPath(kPen, kp);
-        using var kFont = new Font("Segoe UI", 8.5f);
-        var kText = $"{CompactKey(_popupKeyPill.CurrentHotkey)} · {CompactKey(_replaceKeyPill.CurrentHotkey)} · {CompactKey(_ocrKeyPill.CurrentHotkey)}";
-        AgTheme.DrawSharpText(g, kText, kFont, Rectangle.Round(kbdRect), AgTheme.Muted, AgTheme.CardBg);
+        AgTheme.DrawSharpTransparentText(g, "ZF翻译", HeaderTitleFont, new Rectangle(61, 33, 200, 24), AgTheme.Fg);
+        AgTheme.DrawSharpTransparentText(g, $"Antigravity 极光风格 · {AgTheme.Current.Name} · 全局双向 + OCR", HeaderSubFont, new Rectangle(61, 57, 340, 20), AgTheme.Muted);
     }
 
-    private static string CompactKey(HotkeySetting hk) =>
-        hk.ToDisplayString().Replace(" ", "");
-
-    private Label AddPrimaryLabel(AgGlassCard parent, string text, int x, int y)
+    public bool ValidateHotkeysRealtime(bool showOkMessage = false)
     {
-        var lbl = new Label
+        var pills = new (AgHotkeyPill Pill, int Id, string Name)[]
         {
-            Text = text,
-            Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold),
-            ForeColor = AgTheme.Fg,
-            AutoSize = true,
-            BackColor = parent.EffectiveSurfaceColor,
-            Location = new Point(x, y)
+            (_popupKeyPill, 1001, "划词"),
+            (_replaceKeyPill, 1002, "替换"),
+            (_ocrKeyPill, 1003, "截图OCR")
         };
-        _primaryLabels.Add(lbl);
-        _cardLabels.Add((lbl, parent));
-        parent.Controls.Add(lbl);
-        return lbl;
+
+        foreach (var (pill, _, _) in pills)
+            pill.SetConflict(null);
+
+        string? firstError = null;
+
+        for (int i = 0; i < pills.Length; i++)
+        {
+            for (int j = i + 1; j < pills.Length; j++)
+            {
+                var a = pills[i].Pill.CurrentHotkey;
+                var b = pills[j].Pill.CurrentHotkey;
+                if (a.Modifiers == b.Modifiers && a.Key == b.Key)
+                {
+                    string msg = $"「{pills[i].Name}」与「{pills[j].Name}」热键重复，请更换";
+                    pills[i].Pill.SetConflict(msg);
+                    pills[j].Pill.SetConflict(msg);
+                    firstError ??= msg;
+                }
+            }
+        }
+
+        foreach (var (pill, id, _) in pills)
+        {
+            if (pill.HasConflict) continue;
+            var extErr = _probeConflict(pill.CurrentHotkey, id);
+            if (!string.IsNullOrEmpty(extErr))
+            {
+                pill.SetConflict(extErr);
+                firstError ??= extErr;
+            }
+        }
+
+        if (firstError != null)
+        {
+            SetFooterStatus($"⚠ {firstError}", AgTheme.Error);
+            return false;
+        }
+
+        if (showOkMessage)
+        {
+            SetFooterStatus("✓ 热键检测通过，无冲突（点保存生效）", AgTheme.Success);
+        }
+        return true;
     }
 
-    private Label AddMutedLabel(AgGlassCard parent, string text, int x, int y)
+    private static AgCardText AddLabel(
+        AgGlassCard parent,
+        string text,
+        int x,
+        int y,
+        int w,
+        int h,
+        AgTextRole role,
+        bool bold = false,
+        float size = 9f,
+        TextFormatFlags align = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
+        Action? onClick = null)
     {
-        var lbl = new Label
-        {
-            Text = text,
-            Font = new Font("Microsoft YaHei UI", 9f),
-            ForeColor = AgTheme.Muted,
-            AutoSize = true,
-            BackColor = parent.EffectiveSurfaceColor,
-            Location = new Point(x, y)
-        };
-        _mutedLabels.Add(lbl);
-        _cardLabels.Add((lbl, parent));
-        parent.Controls.Add(lbl);
-        return lbl;
+        var font = size > 9.1f ? CardTitleFont : (bold ? CardBoldFont : CardBodyFont);
+        return parent.AddText(text, x, y, w, h, role, font, align, onClick);
     }
 
-    private AgToggleSwitch AddToggleRow(AgGlassCard parent, string text, bool initial, int y)
+    private static AgToggleSwitch AddToggleRow(AgGlassCard parent, string text, bool initial, int y)
     {
-        var lbl = new Label
-        {
-            Text = text,
-            Font = new Font("Microsoft YaHei UI", 9f),
-            ForeColor = AgTheme.FgSoft,
-            AutoSize = true,
-            BackColor = parent.EffectiveSurfaceColor,
-            Location = new Point(15, y + 3),
-            Cursor = Cursors.Hand
-        };
-        _softLabels.Add(lbl);
-        _cardLabels.Add((lbl, parent));
-
         var toggle = new AgToggleSwitch
         {
             Checked = initial,
             Location = new Point(parent.Width - 57, y)
         };
-        lbl.Click += (_, _) => toggle.Checked = !toggle.Checked;
+        AddLabel(parent, text, 15, y + 2, parent.Width - 78, 20, AgTextRole.Soft,
+            onClick: () => toggle.Checked = !toggle.Checked);
 
-        parent.Controls.Add(lbl);
         parent.Controls.Add(toggle);
         return toggle;
     }
 
-    private void RefreshAllColors()
+    /// <summary>
+    /// 120fps 动画单帧刷新：零子控件属性抖动、零 DWM 重入、整窗 WS_EX_COMPOSITED 原子合成，彻底消灭屏闪！
+    /// </summary>
+    private void RenderAnimationFrame()
     {
-        BackColor = AgTheme.ModalBg;
-        ForeColor = AgTheme.Fg;
+        if (IsDisposed) return;
 
-        if (IsHandleCreated)
-            Win32.ApplyWin11DarkRoundedCorners(Handle, AgTheme.IsLight);
-
-        foreach (var l in _primaryLabels) l.ForeColor = AgTheme.Fg;
-        foreach (var l in _softLabels) l.ForeColor = AgTheme.FgSoft;
-        foreach (var l in _mutedLabels) l.ForeColor = AgTheme.Muted;
-        foreach (var (lbl, card) in _cardLabels) lbl.BackColor = card.EffectiveSurfaceColor;
-
-        _themeBadgeLabel.Text = AgTheme.Current.Name;
-        _themeBadgeLabel.ForeColor = AgTheme.Accent;
-        _accentNameLabel.Text = $"· {AgTheme.CurrentAccentOption.Name}";
-        _accentNameLabel.ForeColor = AgTheme.Accent;
-
-        _tryBox.BackColor = AgTheme.InputBg;
-        _tryBox.ForeColor = AgTheme.Fg;
-        _footerPanel.BackColor = AgTheme.FooterBg;
-        _statusLabel.BackColor = AgTheme.FooterBg;
-        _statusLabel.ForeColor = AgTheme.Muted;
-        _statusDotColor = AgTheme.Success;
+        // Only update native TextBox when color visibly changes
+        var inputBg = AgTheme.InputBg;
+        var fg = AgTheme.Fg;
+        if (_tryBox.BackColor != inputBg) _tryBox.BackColor = inputBg;
+        if (_tryBox.ForeColor != fg) _tryBox.ForeColor = fg;
 
         Invalidate(true);
-        _headerPanel.Invalidate();
-        _updateBtn.Invalidate();
-        _hotkeyCard.Invalidate();
-        _popupKeyPill.Invalidate();
-        _replaceKeyPill.Invalidate();
-        _ocrKeyPill.Invalidate();
-        _themeCard.Invalidate();
-        _themeGrid.Invalidate();
-        _accentPicker.Invalidate();
-        _engineCard.Invalidate();
-        _engineSeg.Invalidate();
-        _langSeg.Invalidate();
-        _behaviorCard.Invalidate();
-        _autoSelectToggle.Invalidate();
-        _smartJoinToggle.Invalidate();
-        _restoreClipToggle.Invalidate();
-        _autoCopyToggle.Invalidate();
-        _autoStartToggle.Invalidate();
-        _playgroundCard.Invalidate();
-        _footerPanel.Invalidate();
-        _sponsorBtn.Invalidate();
-        _saveBtn.Invalidate();
-        _hideBtn.Invalidate();
+        Update();
+    }
+
+    private void OnThemeTransitionFinished()
+    {
+        if (IsDisposed) return;
+
+        // Update Win11 DWM shadow/frame mode ONLY ONCE at end of transition to avoid DWM frame flicker
+        if (IsHandleCreated && _lastDwmIsLight != AgTheme.IsLight)
+        {
+            _lastDwmIsLight = AgTheme.IsLight;
+            Win32.ApplyWin11DarkRoundedCorners(Handle, AgTheme.IsLight);
+        }
+
+        RenderAnimationFrame();
+        _onThemeChanged();
     }
 
     private void SaveClicked(object? sender, EventArgs e)
     {
+        if (!ValidateHotkeysRealtime(showOkMessage: false))
+        {
+            System.Media.SystemSounds.Beep.Play();
+            return;
+        }
+
         _config.PopupHotkey = _popupKeyPill.CurrentHotkey;
         _config.ReplaceHotkey = _replaceKeyPill.CurrentHotkey;
         _config.OcrHotkey = _ocrKeyPill.CurrentHotkey;
@@ -622,10 +622,7 @@ public sealed class SettingsForm : Form
         _onSaved();
 
         _headerPanel.Invalidate();
-        _statusDotColor = AgTheme.Success;
-        _statusLabel.ForeColor = AgTheme.Success;
-        _statusLabel.Text = "✓ 配置已保存并生效！";
-        _footerPanel.Invalidate();
+        SetFooterStatus("✓ 配置已保存并生效！", AgTheme.Success);
     }
 
     private void WireDrag(Control ctrl)
@@ -639,5 +636,17 @@ public sealed class SettingsForm : Form
             if (_dragging) Location = new Point(Left + e.X - _dragStart.X, Top + e.Y - _dragStart.Y);
         };
         ctrl.MouseUp += (_, _) => _dragging = false;
+    }
+
+    private sealed class DoubleBufferedPanel : Panel
+    {
+        public DoubleBufferedPanel()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
+                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.Opaque |
+                     ControlStyles.ResizeRedraw, true);
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e) { }
     }
 }

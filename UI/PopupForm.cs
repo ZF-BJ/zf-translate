@@ -62,7 +62,7 @@ public sealed class PopupForm : Form
         get
         {
             var cp = base.CreateParams;
-            cp.ExStyle |= Win32.WS_EX_TOPMOST | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE;
+            cp.ExStyle |= Win32.WS_EX_TOPMOST | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE | Win32.WS_EX_COMPOSITED;
             return cp;
         }
     }
@@ -411,6 +411,7 @@ public sealed class PopupForm : Form
         {
             Win32.ShowWindow(Handle, Win32.SW_SHOWNOACTIVATE);
             Visible = true;
+            AgTheme.FadeInForm(this, 130);
         }
         Win32.SetWindowPos(Handle, Win32.HWND_TOPMOST, Left, Top, Width, Height,
             Win32.SWP_NOACTIVATE | Win32.SWP_SHOWWINDOW);

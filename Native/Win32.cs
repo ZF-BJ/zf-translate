@@ -19,6 +19,7 @@ internal static class Win32
     public const int WS_EX_NOACTIVATE = 0x08000000;
     public const int WS_EX_TOPMOST = 0x00000008;
     public const int WS_EX_TOOLWINDOW = 0x00000080;
+    public const int WS_EX_COMPOSITED = 0x02000000; // Full-window offscreen double-buffered compositing (zero child flicker!)
 
     public const int SW_SHOWNOACTIVATE = 4;
     public static readonly IntPtr HWND_TOPMOST = new(-1);
@@ -205,6 +206,12 @@ internal static class Win32
 
     [DllImport("dwmapi.dll")]
     public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    [DllImport("winmm.dll")]
+    public static extern uint timeBeginPeriod(uint uPeriod);
+
+    [DllImport("winmm.dll")]
+    public static extern uint timeEndPeriod(uint uPeriod);
 
     public static void ApplyWin11DarkRoundedCorners(IntPtr hwnd, bool isLight = false)
     {

@@ -50,7 +50,8 @@ public sealed class TrayAppContext : ApplicationContext
             OnSettingsUpdated,
             OnThemeChanged,
             CheckUpdateAsync,
-            recording => _hotkeyManager.SuspendBacktickHook = recording);
+            recording => _hotkeyManager.SuspendBacktickHook = recording,
+            (setting, id) => _hotkeyManager.ProbeExternalConflict(setting, id));
 
         _speech.PlayingStateChanged += playing => _popupForm.SetSpeakingState(playing);
 
@@ -230,6 +231,7 @@ public sealed class TrayAppContext : ApplicationContext
                 $"以下快捷键已被其他软件占用：{string.Join("、", failed)}。请在设置里修改。",
                 ToolTipIcon.Warning);
         }
+        _settingsForm.ValidateHotkeysRealtime(showOkMessage: false);
     }
 
     private void OnHotkeyPressed(int hotkeyId)
@@ -420,10 +422,13 @@ public sealed class TrayAppContext : ApplicationContext
 
     public void ShowSettings()
     {
-        if (!_settingsForm.Visible) _settingsForm.Show();
+        bool wasHidden = !_settingsForm.Visible;
+        if (wasHidden) _settingsForm.Show();
         if (_settingsForm.WindowState == FormWindowState.Minimized) _settingsForm.WindowState = FormWindowState.Normal;
         _settingsForm.Activate();
         _settingsForm.BringToFront();
+        if (wasHidden) AgTheme.FadeInForm(_settingsForm, 145);
+        _settingsForm.ValidateHotkeysRealtime(showOkMessage: false);
     }
 
     private void StartSingleInstancePipeListener()

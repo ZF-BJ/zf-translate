@@ -14,7 +14,7 @@ public sealed class GlobalHotkeyManager : IDisposable
 {
     private readonly HotkeyMessageWindow _msgWindow;
     private readonly Dictionary<uint, int> _tildeBindings = new(); // vk -> hotkeyId
-    private readonly List<int> _win32RegisteredIds = [];
+    private readonly Dictionary<int, (uint Mods, uint Key)> _win32Registered = new();
 
     private IntPtr _kbHook = IntPtr.Zero;
     private Win32.LowLevelKeyboardProc? _kbProc;
@@ -60,7 +60,7 @@ public sealed class GlobalHotkeyManager : IDisposable
                 uint winMods = (setting.Modifiers & 0x000F) | Win32.MOD_NOREPEAT;
                 bool ok = Win32.RegisterHotKey(_msgWindow.Handle, id, winMods, setting.Key);
                 if (ok)
-                    _win32RegisteredIds.Add(id);
+                    _win32Registered[id] = (setting.Modifiers & 0x000F, setting.Key);
                 else
                     failed.Add($"{label} {setting.ToDisplayString()}");
             }
@@ -74,11 +74,46 @@ public sealed class GlobalHotkeyManager : IDisposable
         return failed;
     }
 
+    /// <summary>
+    /// 实时检测单个快捷键是否与系统保留键或其他正在运行的软件冲突（返回 null 表示无冲突）
+    /// </summary>
+    public string? ProbeExternalConflict(HotkeySetting setting, int currentId)
+    {
+        uint mods = setting.Modifiers & ~Win32.MOD_NOREPEAT;
+        var key = (Keys)setting.Key;
+
+        // 1. Block dangerous system-reserved combinations
+        if (mods == Win32.MOD_CONTROL && key is Keys.C or Keys.V or Keys.X or Keys.A or Keys.Z or Keys.Y)
+            return $"「{setting.ToDisplayString()}」是系统常用编辑键，请更换";
+        if (mods == Win32.MOD_ALT && key is Keys.F4 or Keys.Tab or Keys.Escape or Keys.Space)
+            return $"「{setting.ToDisplayString()}」是 Windows 系统保留键，请更换";
+
+        // 2. Backtick (`) combos use our dedicated hook and never collide with Win32 RegisterHotKey apps
+        if ((mods & Win32.MOD_TILDE) != 0)
+            return null;
+
+        // 3. If already registered by THIS app under currentId, it's owned by us (no conflict)
+        if (_win32Registered.TryGetValue(currentId, out var owned) && owned.Mods == (mods & 0x000F) && owned.Key == setting.Key)
+            return null;
+
+        // 4. Probe with a temporary RegisterHotKey id (9999)
+        const int probeId = 9999;
+        uint winMods = (mods & 0x000F) | Win32.MOD_NOREPEAT;
+        bool ok = Win32.RegisterHotKey(_msgWindow.Handle, probeId, winMods, setting.Key);
+        if (ok)
+        {
+            Win32.UnregisterHotKey(_msgWindow.Handle, probeId);
+            return null;
+        }
+
+        return $"「{setting.ToDisplayString()}」已被其他软件占用，请更换";
+    }
+
     public void UnregisterAll()
     {
-        foreach (var id in _win32RegisteredIds)
+        foreach (var id in _win32Registered.Keys)
             Win32.UnregisterHotKey(_msgWindow.Handle, id);
-        _win32RegisteredIds.Clear();
+        _win32Registered.Clear();
         _tildeBindings.Clear();
         _tildeHeld = false;
         _tildeConsumed = false;
