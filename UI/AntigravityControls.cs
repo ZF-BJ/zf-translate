@@ -32,7 +32,7 @@ public readonly record struct AgAccentOption(string Name, Color? Primary, Color?
 
 /// <summary>
 /// Full Antigravity Studio 8-Theme + 7-Accent Live Palette Engine
-/// Crisp GDI+ AntiAliasGridFit rendering (zero ClearType color fringes on frosted/gradient surfaces)
+/// Crisp native ClearType on exact matched opaque surfaces (razor-sharp on 96 DPI displays)
 /// </summary>
 public static class AgTheme
 {
@@ -42,7 +42,7 @@ public static class AgTheme
         new("aurora-obsidian", "极光浮岛", false,
             BgStart: C("#080C17"), BgEnd: C("#0E1528"), ModalBg: C("#0D121F"),
             CardBg: C("#12192B"), CardHover: C("#182238"), InputBg: C("#0A0E19"), FooterBg: C("#090D18"),
-            Border: C("#2E3A56"), Fg: C("#EAF0FF"), FgSoft: C("#D6E0F7"), Muted: C("#8B98B8"), Dim: C("#647292"),
+            Border: C("#2E3A56"), Fg: C("#EAF0FF"), FgSoft: C("#D6E0F7"), Muted: C("#94A3C4"), Dim: C("#647292"),
             DefaultAccent: C("#7C8CFF"), DefaultAccent2: C("#38BDF8"),
             Success: C("#34D399"), Warning: C("#FBBF24"), Error: C("#FB7185")),
 
@@ -50,7 +50,7 @@ public static class AgTheme
         new("cyber-neon", "赛博全息", false,
             BgStart: C("#04060E"), BgEnd: C("#0B1126"), ModalBg: C("#080B18"),
             CardBg: C("#0E1329"), CardHover: C("#161F42"), InputBg: C("#050813"), FooterBg: C("#060915"),
-            Border: C("#183E58"), Fg: C("#E6F4FF"), FgSoft: C("#D0E0FF"), Muted: C("#7E91BA"), Dim: C("#586A96"),
+            Border: C("#183E58"), Fg: C("#E6F4FF"), FgSoft: C("#D0E0FF"), Muted: C("#889BC4"), Dim: C("#586A96"),
             DefaultAccent: C("#00E5FF"), DefaultAccent2: C("#E879F9"),
             Success: C("#2DD4BF"), Warning: C("#FACC15"), Error: C("#FB7185")),
 
@@ -58,7 +58,7 @@ public static class AgTheme
         new("liquid-glass-dark", "液态琉璃", false,
             BgStart: C("#0A0D13"), BgEnd: C("#131924"), ModalBg: C("#101319"),
             CardBg: C("#161C25"), CardHover: C("#1F2734"), InputBg: C("#0C0F15"), FooterBg: C("#0B0E14"),
-            Border: C("#2E3645"), Fg: C("#F1F5F9"), FgSoft: C("#E0E8F4"), Muted: C("#8E9BB0"), Dim: C("#69768A"),
+            Border: C("#2E3645"), Fg: C("#F1F5F9"), FgSoft: C("#E0E8F4"), Muted: C("#94A2B8"), Dim: C("#69768A"),
             DefaultAccent: C("#5AC8FA"), DefaultAccent2: C("#A78BFA"),
             Success: C("#4ADE80"), Warning: C("#FCD34D"), Error: C("#F87171")),
 
@@ -74,7 +74,7 @@ public static class AgTheme
         new("everforest-dark", "松林夜色", false,
             BgStart: C("#1A221E"), BgEnd: C("#25302B"), ModalBg: C("#232C28"),
             CardBg: C("#29342F"), CardHover: C("#323F39"), InputBg: C("#1E2622"), FooterBg: C("#1C2420"),
-            Border: C("#3D4D45"), Fg: C("#D3C6AA"), FgSoft: C("#C8BFA6"), Muted: C("#859289"), Dim: C("#6B786F"),
+            Border: C("#3D4D45"), Fg: C("#D3C6AA"), FgSoft: C("#C8BFA6"), Muted: C("#94A298"), Dim: C("#6B786F"),
             DefaultAccent: C("#83C092"), DefaultAccent2: C("#7FBBB3"),
             Success: C("#A7C080"), Warning: C("#DBBC7F"), Error: C("#E67E80")),
 
@@ -82,7 +82,7 @@ public static class AgTheme
         new("frost-porcelain", "苹果瓷白", true,
             BgStart: C("#EAF1FB"), BgEnd: C("#F7FAFE"), ModalBg: C("#F4F7FC"),
             CardBg: C("#FFFFFF"), CardHover: C("#EDF2FA"), InputBg: C("#F2F6FC"), FooterBg: C("#EEF3FA"),
-            Border: C("#D5DFEE"), Fg: C("#111827"), FgSoft: C("#1F2937"), Muted: C("#64748B"), Dim: C("#94A3B8"),
+            Border: C("#D5DFEE"), Fg: C("#111827"), FgSoft: C("#1F2937"), Muted: C("#55657A"), Dim: C("#94A3B8"),
             DefaultAccent: C("#2563EB"), DefaultAccent2: C("#0EA5E9"),
             Success: C("#15803D"), Warning: C("#B45309"), Error: C("#DC2626")),
 
@@ -90,7 +90,7 @@ public static class AgTheme
         new("warm-ivory", "暖纸禅意", true,
             BgStart: C("#F1E9DC"), BgEnd: C("#FCF9F4"), ModalBg: C("#F6F0E6"),
             CardBg: C("#FFFDF9"), CardHover: C("#F2ECE3"), InputBg: C("#F5EFE6"), FooterBg: C("#EFE7DC"),
-            Border: C("#DFD4C4"), Fg: C("#26211C"), FgSoft: C("#3A322A"), Muted: C("#756A5E"), Dim: C("#9D9184"),
+            Border: C("#DFD4C4"), Fg: C("#26211C"), FgSoft: C("#3A322A"), Muted: C("#6B6054"), Dim: C("#9D9184"),
             DefaultAccent: C("#C2653C"), DefaultAccent2: C("#D97706"),
             Success: C("#2F7D4E"), Warning: C("#B45309"), Error: C("#C83E3B")),
 
@@ -98,7 +98,7 @@ public static class AgTheme
         new("sage-eyecare", "青瓷护眼", true,
             BgStart: C("#E5F1E7"), BgEnd: C("#F3F8F4"), ModalBg: C("#ECF4ED"),
             CardBg: C("#F8FBF8"), CardHover: C("#E3EDE4"), InputBg: C("#E9F2EA"), FooterBg: C("#E2EDE4"),
-            Border: C("#C9DCCD"), Fg: C("#1D2D23"), FgSoft: C("#2C4034"), Muted: C("#5A7263"), Dim: C("#839B8C"),
+            Border: C("#C9DCCD"), Fg: C("#1D2D23"), FgSoft: C("#2C4034"), Muted: C("#4E6657"), Dim: C("#839B8C"),
             DefaultAccent: C("#2E7D5B"), DefaultAccent2: C("#5FA882"),
             Success: C("#257A4B"), Warning: C("#B46914"), Error: C("#C44545"))
     ];
@@ -144,6 +144,7 @@ public static class AgTheme
     public static Color TintedBgStart => Blend(Accent, Current.BgStart, IsLight ? 0.06f : 0.08f);
     public static Color TintedBgEnd => Blend(Accent2, Current.BgEnd, IsLight ? 0.05f : 0.07f);
     public static Color TintedCardBg => Blend(Accent, Current.CardBg, IsLight ? 0.015f : 0.04f);
+    public static Color HighlightCardBg => Blend(Accent, Current.CardBg, IsLight ? 0.10f : 0.16f);
 
     public static readonly Color TrafficRed = Color.FromArgb(255, 95, 86);
     public static readonly Color TrafficYellow = Color.FromArgb(255, 189, 46);
@@ -165,35 +166,36 @@ public static class AgTheme
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         g.CompositingQuality = CompositingQuality.HighQuality;
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
     }
 
-    /// <summary>高质量 GDI+ 灰度抗锯齿绘制文字（彻底消除透明/渐变/深浅卡片上的 ClearType 毛刺）</summary>
-    public static void DrawCrispText(
+    /// <summary>
+    /// 96 DPI 刀锋级清晰文字：使用系统原生 GDI ClearType，并显式传入精确底色，
+    /// 彻底杜绝 GDI+ 发朦 和 透明底 ClearType 毛刺！
+    /// </summary>
+    public static void DrawSharpText(
         Graphics g,
         string text,
         Font font,
-        RectangleF bounds,
-        Color color,
-        StringAlignment align = StringAlignment.Center,
-        StringAlignment lineAlign = StringAlignment.Center)
+        Rectangle bounds,
+        Color foreColor,
+        Color backColor,
+        TextFormatFlags align = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter)
     {
-        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-        using var brush = new SolidBrush(color);
-        using var sf = new StringFormat(StringFormatFlags.NoWrap)
-        {
-            Alignment = align,
-            LineAlignment = lineAlign,
-            Trimming = StringTrimming.EllipsisCharacter
-        };
-        g.DrawString(text, font, brush, bounds, sf);
+        var flags = align | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        TextRenderer.DrawText(g, text, font, bounds, foreColor, backColor, flags);
     }
 
-    public static void DrawCrispText(Graphics g, string text, Font font, float x, float y, Color color)
+    /// <summary>在复杂渐变背景上用透明底 ClearType + 像素对齐（仅用于大字号标题，小字一律用 DrawSharpText 传实色）</summary>
+    public static void DrawSharpTransparentText(
+        Graphics g,
+        string text,
+        Font font,
+        Rectangle bounds,
+        Color foreColor,
+        TextFormatFlags align = TextFormatFlags.Left | TextFormatFlags.VerticalCenter)
     {
-        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-        using var brush = new SolidBrush(color);
-        g.DrawString(text, font, brush, x, y);
+        var flags = align | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        TextRenderer.DrawText(g, text, font, bounds, foreColor, flags);
     }
 
     public static GraphicsPath RoundedRect(RectangleF rect, float radius)
@@ -362,6 +364,12 @@ public sealed class AgGlassCard : Panel
     public bool Highlighted { get; set; } = false;
     public bool UseInputSurface { get; set; } = false;
 
+    /// <summary>返回当前卡片的精准实色表面，供内部 Label 设置实色 BackColor 实现零毛刺 ClearType</summary>
+    public Color EffectiveSurfaceColor =>
+        Highlighted ? AgTheme.HighlightCardBg
+        : UseInputSurface ? AgTheme.InputBg
+        : AgTheme.TintedCardBg;
+
     public AgGlassCard()
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
@@ -375,32 +383,17 @@ public sealed class AgGlassCard : Panel
         var g = e.Graphics;
         AgTheme.ConfigureHighQuality(g);
 
-        // Inset by 1px all around so border strokes are never clipped at edges
         var rect = new RectangleF(1f, 1f, Width - 2.5f, Height - 2.5f);
         using var path = AgTheme.RoundedRect(rect, CornerRadius);
 
-        if (Highlighted)
-        {
-            float a1 = AgTheme.IsLight ? 0.13f : 0.22f;
-            float a2 = AgTheme.IsLight ? 0.06f : 0.09f;
-            var c1 = AgTheme.Blend(AgTheme.Accent, AgTheme.CardBg, a1);
-            var c2 = AgTheme.Blend(AgTheme.Accent2, AgTheme.CardBg, a2);
-            using var grad = new LinearGradientBrush(rect, c1, c2, LinearGradientMode.ForwardDiagonal);
-            g.FillPath(grad, path);
+        using var brush = new SolidBrush(EffectiveSurfaceColor);
+        g.FillPath(brush, path);
 
-            var borderCol = AgTheme.Blend(AgTheme.Accent, AgTheme.Border, 0.55f);
-            using var pen = new Pen(borderCol, 1f);
-            g.DrawPath(pen, path);
-        }
-        else
-        {
-            var fill = UseInputSurface ? AgTheme.InputBg : AgTheme.TintedCardBg;
-            using var brush = new SolidBrush(fill);
-            g.FillPath(brush, path);
-
-            using var pen = new Pen(AgTheme.Border, 1f);
-            g.DrawPath(pen, path);
-        }
+        var borderCol = Highlighted
+            ? AgTheme.Blend(AgTheme.Accent, AgTheme.Border, 0.55f)
+            : AgTheme.Border;
+        using var pen = new Pen(borderCol, 1f);
+        g.DrawPath(pen, path);
 
         int sheenAlpha = AgTheme.IsLight ? 160 : 34;
         using var sheen = new Pen(Color.FromArgb(sheenAlpha, 255, 255, 255), 1f);
@@ -408,7 +401,7 @@ public sealed class AgGlassCard : Panel
     }
 }
 
-/// <summary>Antigravity 8 套架构主题 4×2 缩略卡网格（留足外边距防裁切 + 丝滑抗锯齿字）</summary>
+/// <summary>Antigravity 8 套架构主题 4×2 缩略卡网格（纯实色卡片 + 9pt ClearType 刀锋清晰字）</summary>
 public sealed class AgThemeGrid : Control
 {
     private int _selectedIndex;
@@ -434,15 +427,15 @@ public sealed class AgThemeGrid : Control
                  ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor |
                  ControlStyles.ResizeRedraw, true);
         BackColor = Color.Transparent;
-        Font = new Font("Microsoft YaHei UI", 8.25f, FontStyle.Bold);
-        Size = new Size(494, 80);
+        Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Regular);
+        Size = new Size(494, 82);
         Cursor = Cursors.Hand;
     }
 
     private RectangleF GetCellRect(int idx)
     {
         const int cols = 4;
-        const float pad = 2f;      // 2px outer safety margin prevents any border clipping!
+        const float pad = 2f;
         const float gapX = 8f;
         const float gapY = 8f;
         float availW = Width - pad * 2f;
@@ -496,8 +489,10 @@ public sealed class AgThemeGrid : Control
             bool selected = i == _selectedIndex;
             bool hovered = i == _hoverIndex;
 
+            // Pure opaque card surface so ClearType subpixel rendering blends 100% cleanly!
+            var cardSurface = t.CardBg;
             using var path = AgTheme.RoundedRect(rect, 9.5f);
-            using var bg = new LinearGradientBrush(rect, t.BgStart, t.CardBg, LinearGradientMode.ForwardDiagonal);
+            using var bg = new SolidBrush(cardSurface);
             g.FillPath(bg, path);
 
             // Two crisp color swatch dots
@@ -507,11 +502,11 @@ public sealed class AgThemeGrid : Control
             g.FillEllipse(d1, rect.X + 9f, cy - 4.5f, 9f, 9f);
             g.FillEllipse(d2, rect.X + 15.5f, cy - 4.5f, 9f, 9f);
 
-            // Crisp GDI+ anti-aliased text (zero ClearType fringes on dark cards!)
-            var textRect = new RectangleF(rect.X + 29f, rect.Y + 0.5f, rect.Width - 33f, rect.Height);
-            AgTheme.DrawCrispText(g, t.Name, Font, textRect, t.Fg, StringAlignment.Near, StringAlignment.Center);
+            // Razor-sharp native ClearType with exact matching backColor!
+            var textRect = new Rectangle((int)(rect.X + 28f), (int)rect.Y, (int)(rect.Width - 32f), (int)rect.Height);
+            AgTheme.DrawSharpText(g, t.Name, Font, textRect, t.Fg, cardSurface,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
 
-            // Border
             var borderCol = selected ? AgTheme.Accent
                           : hovered ? AgTheme.Blend(t.DefaultAccent, t.Border, 0.55f)
                           : t.Border;
@@ -606,7 +601,7 @@ public sealed class AgPillButton : Control
                  ControlStyles.ResizeRedraw, true);
         BackColor = Color.Transparent;
         ForeColor = Color.White;
-        Font = new Font("Microsoft YaHei UI", 8.75f, FontStyle.Bold);
+        Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold);
         Cursor = Cursors.Hand;
         Size = new Size(88, 32);
     }
@@ -623,16 +618,18 @@ public sealed class AgPillButton : Control
         AgTheme.ConfigureHighQuality(g);
 
         var rect = new RectangleF(1f, 1f, Width - 2.5f, Height - 2.5f);
+        var textBounds = new Rectangle(2, 1, Width - 4, Height - 2);
         using var path = AgTheme.RoundedRect(rect, CornerRadius);
 
         if (!Enabled)
         {
             using var disB = new SolidBrush(AgTheme.InputBg);
             g.FillPath(disB, path);
-            AgTheme.DrawCrispText(g, Text, Font, rect, AgTheme.Dim);
+            AgTheme.DrawSharpText(g, Text, Font, textBounds, AgTheme.Dim, AgTheme.InputBg);
             return;
         }
 
+        Color textBack;
         if (Variant == AgButtonVariant.Primary)
         {
             var c1 = _pressed ? AgTheme.Blend(Color.Black, AgTheme.Accent, 0.14f)
@@ -645,14 +642,15 @@ public sealed class AgPillButton : Control
             g.FillPath(grad, path);
             using var sheen = new Pen(Color.FromArgb(75, 255, 255, 255), 1f);
             g.DrawPath(sheen, path);
+            textBack = AgTheme.Blend(c1, c2, 0.5f);
         }
         else if (Variant == AgButtonVariant.Secondary)
         {
-            var bg = ActiveHighlight ? AgTheme.Blend(AgTheme.Accent, AgTheme.CardBg, 0.22f)
-                   : _pressed ? AgTheme.InputBg
-                   : _hovered ? AgTheme.CardHover
-                   : AgTheme.CardBg;
-            using var b = new SolidBrush(bg);
+            textBack = ActiveHighlight ? AgTheme.Blend(AgTheme.Accent, AgTheme.CardBg, 0.22f)
+                     : _pressed ? AgTheme.InputBg
+                     : _hovered ? AgTheme.CardHover
+                     : AgTheme.CardBg;
+            using var b = new SolidBrush(textBack);
             g.FillPath(b, path);
 
             var border = ActiveHighlight || _hovered
@@ -665,8 +663,8 @@ public sealed class AgPillButton : Control
         {
             var amber = Color.FromArgb(245, 158, 11);
             float fillAlpha = _pressed ? 0.28f : _hovered ? 0.24f : (AgTheme.IsLight ? 0.14f : 0.16f);
-            var bg = AgTheme.Blend(amber, AgTheme.CardBg, fillAlpha);
-            using var b = new SolidBrush(bg);
+            textBack = AgTheme.Blend(amber, AgTheme.CardBg, fillAlpha);
+            using var b = new SolidBrush(textBack);
             g.FillPath(b, path);
 
             var border = AgTheme.Blend(amber, AgTheme.Border, _hovered ? 0.78f : 0.56f);
@@ -675,23 +673,26 @@ public sealed class AgPillButton : Control
         }
         else
         {
+            textBack = ActiveHighlight ? AgTheme.Blend(AgTheme.Accent, AgTheme.CardBg, 0.22f)
+                     : _hovered ? AgTheme.CardHover
+                     : AgTheme.ModalBg;
             if (ActiveHighlight || _hovered)
             {
-                var bg = ActiveHighlight
-                    ? AgTheme.Blend(AgTheme.Accent, AgTheme.CardBg, 0.22f)
-                    : AgTheme.CardHover;
-                using var b = new SolidBrush(bg);
+                using var b = new SolidBrush(textBack);
                 g.FillPath(b, path);
             }
         }
 
         bool brightAccent = (AgTheme.Accent.R * 0.299 + AgTheme.Accent.G * 0.587 + AgTheme.Accent.B * 0.114) > 188;
         var fg = Variant == AgButtonVariant.Primary ? (brightAccent ? Color.FromArgb(12, 18, 28) : Color.White)
-               : Variant == AgButtonVariant.Sponsor ? (AgTheme.IsLight ? Color.FromArgb(180, 83, 9) : Color.FromArgb(252, 211, 77))
+               : Variant == AgButtonVariant.Sponsor ? (AgTheme.IsLight ? Color.FromArgb(160, 72, 6) : Color.FromArgb(252, 211, 77))
                : ActiveHighlight ? AgTheme.Accent
                : _hovered ? AgTheme.Fg : AgTheme.FgSoft;
 
-        AgTheme.DrawCrispText(g, Text, Font, rect, fg);
+        if (Variant == AgButtonVariant.Primary)
+            AgTheme.DrawSharpTransparentText(g, Text, Font, textBounds, fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        else
+            AgTheme.DrawSharpText(g, Text, Font, textBounds, fg, textBack);
     }
 }
 
@@ -728,8 +729,8 @@ public sealed class AgSegmentedControl : Control
                  ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor |
                  ControlStyles.ResizeRedraw, true);
         BackColor = Color.Transparent;
-        Font = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Regular);
-        Height = 30;
+        Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Regular);
+        Height = 32;
         Cursor = Cursors.Hand;
     }
 
@@ -783,29 +784,29 @@ public sealed class AgSegmentedControl : Control
             bool selected = i == _selectedIndex;
             bool hovered = i == _hoverIndex;
 
+            Color itemBg = AgTheme.InputBg;
             if (selected)
             {
                 using var pill = AgTheme.RoundedRect(r, 7f);
-                float a1 = AgTheme.IsLight ? 0.16f : 0.34f;
-                float a2 = AgTheme.IsLight ? 0.09f : 0.20f;
-                var c1 = AgTheme.Blend(AgTheme.Accent, AgTheme.CardBg, a1);
-                var c2 = AgTheme.Blend(AgTheme.Accent2, AgTheme.CardBg, a2);
-                using var grad = new LinearGradientBrush(r, c1, c2, LinearGradientMode.Horizontal);
-                g.FillPath(grad, pill);
+                float a1 = AgTheme.IsLight ? 0.14f : 0.28f;
+                itemBg = AgTheme.Blend(AgTheme.Accent, AgTheme.CardBg, a1);
+                using var sb = new SolidBrush(itemBg);
+                g.FillPath(sb, pill);
                 using var p = new Pen(AgTheme.Blend(AgTheme.Accent, AgTheme.Border, 0.62f), 1f);
                 g.DrawPath(p, pill);
             }
             else if (hovered)
             {
                 using var pill = AgTheme.RoundedRect(r, 7f);
-                using var hb = new SolidBrush(AgTheme.CardHover);
+                itemBg = AgTheme.CardHover;
+                using var hb = new SolidBrush(itemBg);
                 g.FillPath(hb, pill);
             }
 
             var textCol = selected ? (AgTheme.IsLight ? AgTheme.Accent : AgTheme.Fg)
                         : hovered ? AgTheme.FgSoft : AgTheme.Muted;
             using var f = selected ? new Font(Font, FontStyle.Bold) : new Font(Font, FontStyle.Regular);
-            AgTheme.DrawCrispText(g, _items[i], f, r, textCol);
+            AgTheme.DrawSharpText(g, _items[i], f, Rectangle.Round(r), textCol, itemBg);
         }
     }
 }
@@ -987,6 +988,6 @@ public sealed class AgHotkeyPill : Control
 
         var text = _recording ? "按下组合键..." : CurrentHotkey.ToDisplayString();
         var fg = _recording ? AgTheme.Fg : AgTheme.Accent;
-        AgTheme.DrawCrispText(g, text, Font, rect, fg);
+        AgTheme.DrawSharpText(g, text, Font, Rectangle.Round(rect), fg, bg);
     }
 }

@@ -43,6 +43,7 @@ public sealed class SettingsForm : Form
     private readonly List<Label> _primaryLabels = [];
     private readonly List<Label> _softLabels = [];
     private readonly List<Label> _mutedLabels = [];
+    private readonly List<(Label Label, AgGlassCard Card)> _cardLabels = [];
 
     private Point _dragStart;
     private bool _dragging;
@@ -73,7 +74,7 @@ public sealed class SettingsForm : Form
         BackColor = AgTheme.ModalBg;
         ForeColor = AgTheme.Fg;
         Font = new Font("Microsoft YaHei UI", 9f);
-        ClientSize = new Size(568, 748);
+        ClientSize = new Size(568, 760);
 
         // === 1. Top Aurora Header ===
         _headerPanel = new Panel
@@ -123,23 +124,24 @@ public sealed class SettingsForm : Form
             CornerRadius = 14
         };
 
-        AddMutedLabel(_themeCard, "架构主题 · 8 套预设（深/浅背景同步切换）", 15, 11);
+        AddMutedLabel(_themeCard, "架构主题 · 8 套预设（深/浅背景同步切换）", 15, 10);
         _themeBadgeLabel = new Label
         {
             Text = AgTheme.Current.Name,
-            Font = new Font("Microsoft YaHei UI", 8.25f, FontStyle.Bold),
+            Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold),
             ForeColor = AgTheme.Accent,
             TextAlign = ContentAlignment.MiddleRight,
-            BackColor = Color.Transparent,
-            Location = new Point(cardW - 115, 10),
-            Size = new Size(100, 18)
+            BackColor = _themeCard.EffectiveSurfaceColor,
+            Location = new Point(cardW - 115, 9),
+            Size = new Size(100, 20)
         };
         _themeCard.Controls.Add(_themeBadgeLabel);
+        _cardLabels.Add((_themeBadgeLabel, _themeCard));
 
         _themeGrid = new AgThemeGrid
         {
-            Location = new Point(13, 31),
-            Size = new Size(cardW - 26, 80),
+            Location = new Point(13, 32),
+            Size = new Size(cardW - 26, 82),
             SelectedIndex = _config.ThemeIndex
         };
         _themeGrid.ThemeChanged += (_, _) =>
@@ -154,13 +156,14 @@ public sealed class SettingsForm : Form
         _accentNameLabel = new Label
         {
             Text = $"· {AgTheme.CurrentAccentOption.Name}",
-            Font = new Font("Microsoft YaHei UI", 8.25f, FontStyle.Bold),
+            Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold),
             ForeColor = AgTheme.Accent,
             AutoSize = true,
-            BackColor = Color.Transparent,
-            Location = new Point(88, 124)
+            BackColor = _themeCard.EffectiveSurfaceColor,
+            Location = new Point(92, 125)
         };
         _themeCard.Controls.Add(_accentNameLabel);
+        _cardLabels.Add((_accentNameLabel, _themeCard));
 
         _accentPicker = new AgAccentPicker
         {
@@ -182,25 +185,26 @@ public sealed class SettingsForm : Form
         _engineCard = new AgGlassCard
         {
             Location = new Point(padX, y),
-            Size = new Size(cardW, 116),
+            Size = new Size(cardW, 122),
             CornerRadius = 14
         };
 
-        AddMutedLabel(_engineCard, "免费翻译引擎策略（免 API Key）", 15, 10);
+        AddMutedLabel(_engineCard, "免费翻译引擎策略（免 API Key）", 15, 9);
         _engineSeg = new AgSegmentedControl
         {
-            Location = new Point(15, 29),
-            Size = new Size(cardW - 30, 28),
+            Location = new Point(15, 30),
+            Size = new Size(cardW - 30, 30),
+            Font = new Font("Microsoft YaHei UI", 9f),
             Items = ["✦ 三引擎竞速（推荐）", "Google 双节点", "微软 Bing 直连"],
             SelectedIndex = Math.Clamp((int)_config.Engine, 0, 2)
         };
 
-        AddMutedLabel(_engineCard, "中文翻译目标外语（外语自动译为简体中文）", 15, 63);
+        AddMutedLabel(_engineCard, "中文翻译目标外语（外语自动译为简体中文）", 15, 65);
         _langSeg = new AgSegmentedControl
         {
-            Location = new Point(15, 82),
-            Size = new Size(cardW - 30, 25),
-            Font = new Font("Microsoft YaHei UI", 8.25f),
+            Location = new Point(15, 86),
+            Size = new Size(cardW - 30, 28),
+            Font = new Font("Microsoft YaHei UI", 9f),
             Items = ForeignLanguages.Select(x => x.Label).ToArray()
         };
         int langIdx = Array.FindIndex(ForeignLanguages, l => l.Code == _config.ForeignTargetLang);
@@ -287,13 +291,13 @@ public sealed class SettingsForm : Form
         _statusLabel = new Label
         {
             Text = "双热键已就绪 · 实时生效",
-            Font = new Font("Microsoft YaHei UI", 8.25f),
+            Font = new Font("Microsoft YaHei UI", 9f),
             ForeColor = AgTheme.Muted,
             Location = new Point(36, 13),
             Size = new Size(204, 22),
             TextAlign = ContentAlignment.MiddleLeft,
             AutoEllipsis = true,
-            BackColor = Color.Transparent
+            BackColor = AgTheme.FooterBg
         };
 
         _sponsorBtn = new AgPillButton
@@ -303,7 +307,7 @@ public sealed class SettingsForm : Form
             CornerRadius = 9,
             Size = new Size(94, 30),
             Location = new Point(ClientSize.Width - 318, 10),
-            Font = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Bold)
+            Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold)
         };
         _sponsorBtn.Click += (_, _) =>
         {
@@ -318,7 +322,7 @@ public sealed class SettingsForm : Form
             CornerRadius = 9,
             Size = new Size(92, 30),
             Location = new Point(ClientSize.Width - 216, 10),
-            Font = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Regular)
+            Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Regular)
         };
         _hideBtn.Click += (_, _) => Hide();
 
@@ -380,62 +384,65 @@ public sealed class SettingsForm : Form
 
         AgTheme.PaintLogoBadge(g, new RectangleF(18, 37, 34, 34));
 
-        using var titleFont = new Font("Microsoft YaHei UI", 12f, FontStyle.Bold);
-        using var subFont = new Font("Microsoft YaHei UI", 8.25f);
-        AgTheme.DrawCrispText(g, "ZF翻译", titleFont, 61f, 35f, AgTheme.Fg);
-        AgTheme.DrawCrispText(g, $"Antigravity 极光风格 · {AgTheme.Current.Name} · 零等待全局翻译", subFont, 62f, 57f, AgTheme.Muted);
+        using var titleFont = new Font("Microsoft YaHei UI", 13f, FontStyle.Bold);
+        using var subFont = new Font("Microsoft YaHei UI", 9f);
+        AgTheme.DrawSharpTransparentText(g, "ZF翻译", titleFont, new Rectangle(61, 33, 200, 24), AgTheme.Fg);
+        AgTheme.DrawSharpTransparentText(g, $"Antigravity 极光风格 · {AgTheme.Current.Name} · 零等待全局翻译", subFont, new Rectangle(61, 57, 320, 20), AgTheme.Muted);
 
         // Right mode pill
         var badgeRect = new RectangleF(_headerPanel.Width - 138, 12, 120, 22);
+        var badgeFill = AgTheme.Blend(AgTheme.Success, AgTheme.CardBg, AgTheme.IsLight ? 0.12f : 0.16f);
         using var bp = AgTheme.RoundedRect(badgeRect, 11);
-        using var bFill = new SolidBrush(Color.FromArgb(AgTheme.IsLight ? 28 : 38, AgTheme.Success));
+        using var bFill = new SolidBrush(badgeFill);
         g.FillPath(bFill, bp);
         using var bPen = new Pen(Color.FromArgb(120, AgTheme.Success), 1f);
         g.DrawPath(bPen, bp);
-        using var bFont = new Font("Segoe UI", 7.6f, FontStyle.Bold);
+        using var bFont = new Font("Segoe UI", 8.5f, FontStyle.Bold);
         var modeText = AgTheme.IsLight ? "● LIGHT THEME" : "● DARK THEME";
-        AgTheme.DrawCrispText(g, modeText, bFont, badgeRect, AgTheme.Success);
+        AgTheme.DrawSharpText(g, modeText, bFont, Rectangle.Round(badgeRect), AgTheme.Success, badgeFill);
 
         // Right shortcut hint pill
-        var kbdRect = new RectangleF(_headerPanel.Width - 176, 44, 158, 24);
+        var kbdRect = new RectangleF(_headerPanel.Width - 176, 44, 158, 25);
         using var kp = AgTheme.RoundedRect(kbdRect, 7);
         using var kFill = new SolidBrush(AgTheme.CardBg);
         g.FillPath(kFill, kp);
         using var kPen = new Pen(AgTheme.Border, 1f);
         g.DrawPath(kPen, kp);
-        using var kFont = new Font("Segoe UI", 8.25f);
+        using var kFont = new Font("Segoe UI", 9f);
         var kText = $"{_popupKeyPill.CurrentHotkey.ToDisplayString()}  /  {_replaceKeyPill.CurrentHotkey.ToDisplayString()}";
-        AgTheme.DrawCrispText(g, kText, kFont, kbdRect, AgTheme.Muted);
+        AgTheme.DrawSharpText(g, kText, kFont, Rectangle.Round(kbdRect), AgTheme.Muted, AgTheme.CardBg);
     }
 
-    private Label AddPrimaryLabel(Control parent, string text, int x, int y)
+    private Label AddPrimaryLabel(AgGlassCard parent, string text, int x, int y)
     {
         var lbl = new Label
         {
             Text = text,
-            Font = new Font("Microsoft YaHei UI", 9.25f, FontStyle.Bold),
+            Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold),
             ForeColor = AgTheme.Fg,
             AutoSize = true,
-            BackColor = Color.Transparent,
+            BackColor = parent.EffectiveSurfaceColor,
             Location = new Point(x, y)
         };
         _primaryLabels.Add(lbl);
+        _cardLabels.Add((lbl, parent));
         parent.Controls.Add(lbl);
         return lbl;
     }
 
-    private Label AddMutedLabel(Control parent, string text, int x, int y)
+    private Label AddMutedLabel(AgGlassCard parent, string text, int x, int y)
     {
         var lbl = new Label
         {
             Text = text,
-            Font = new Font("Microsoft YaHei UI", 8f),
+            Font = new Font("Microsoft YaHei UI", 9f),
             ForeColor = AgTheme.Muted,
             AutoSize = true,
-            BackColor = Color.Transparent,
+            BackColor = parent.EffectiveSurfaceColor,
             Location = new Point(x, y)
         };
         _mutedLabels.Add(lbl);
+        _cardLabels.Add((lbl, parent));
         parent.Controls.Add(lbl);
         return lbl;
     }
@@ -445,14 +452,15 @@ public sealed class SettingsForm : Form
         var lbl = new Label
         {
             Text = text,
-            Font = new Font("Microsoft YaHei UI", 8.5f),
+            Font = new Font("Microsoft YaHei UI", 9f),
             ForeColor = AgTheme.FgSoft,
             AutoSize = true,
-            BackColor = Color.Transparent,
+            BackColor = parent.EffectiveSurfaceColor,
             Location = new Point(15, y + 3),
             Cursor = Cursors.Hand
         };
         _softLabels.Add(lbl);
+        _cardLabels.Add((lbl, parent));
 
         var toggle = new AgToggleSwitch
         {
@@ -477,6 +485,7 @@ public sealed class SettingsForm : Form
         foreach (var l in _primaryLabels) l.ForeColor = AgTheme.Fg;
         foreach (var l in _softLabels) l.ForeColor = AgTheme.FgSoft;
         foreach (var l in _mutedLabels) l.ForeColor = AgTheme.Muted;
+        foreach (var (lbl, card) in _cardLabels) lbl.BackColor = card.EffectiveSurfaceColor;
 
         _themeBadgeLabel.Text = AgTheme.Current.Name;
         _themeBadgeLabel.ForeColor = AgTheme.Accent;
@@ -486,6 +495,7 @@ public sealed class SettingsForm : Form
         _tryBox.BackColor = AgTheme.InputBg;
         _tryBox.ForeColor = AgTheme.Fg;
         _footerPanel.BackColor = AgTheme.FooterBg;
+        _statusLabel.BackColor = AgTheme.FooterBg;
         _statusLabel.ForeColor = AgTheme.Muted;
         _statusDotColor = AgTheme.Success;
 

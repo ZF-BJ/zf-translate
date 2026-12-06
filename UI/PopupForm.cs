@@ -83,7 +83,7 @@ public sealed class PopupForm : Form
             AgTheme.PaintLogoBadge(g, new RectangleF(0, 5, 24, 24));
 
             using var titleFont = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold);
-            AgTheme.DrawCrispText(g, "ZF翻译", titleFont, 31f, 8f, AgTheme.Fg);
+            AgTheme.DrawSharpTransparentText(g, "ZF翻译", titleFont, new Rectangle(31, 6, 120, 22), AgTheme.Fg);
         };
 
         _closeButton = new AgPillButton
@@ -156,9 +156,9 @@ public sealed class PopupForm : Form
             Dock = DockStyle.Top,
             Height = 20,
             ForeColor = AgTheme.Muted,
-            Font = new Font("Microsoft YaHei UI", 8.5f),
+            Font = new Font("Microsoft YaHei UI", 9f),
             AutoEllipsis = true,
-            BackColor = Color.Transparent
+            BackColor = _bodyCard.EffectiveSurfaceColor
         };
 
         _dividerLine = new Panel { Dock = DockStyle.Top, Height = 9, BackColor = Color.Transparent };
@@ -296,6 +296,7 @@ public sealed class PopupForm : Form
         BackColor = AgTheme.ModalBg;
         ForeColor = AgTheme.Fg;
         _sourcePreviewLabel.ForeColor = AgTheme.Muted;
+        _sourcePreviewLabel.BackColor = _bodyCard.EffectiveSurfaceColor;
         _resultBox.BackColor = AgTheme.TintedCardBg;
         _resultBox.ForeColor = AgTheme.Fg;
         _metaLabel.ForeColor = AgTheme.Muted;

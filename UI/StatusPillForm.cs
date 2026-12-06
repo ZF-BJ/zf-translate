@@ -32,7 +32,7 @@ public sealed class StatusPillForm : Form
         TopMost = true;
         DoubleBuffered = true;
         BackColor = AgTheme.ModalBg;
-        Font = new Font("Microsoft YaHei UI", 8.75f, FontStyle.Bold);
+        Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold);
         Height = 34;
         Width = 180;
 
@@ -59,7 +59,8 @@ public sealed class StatusPillForm : Form
         var rect = new RectangleF(1f, 1f, Width - 2.5f, Height - 2.5f);
         using var path = AgTheme.RoundedRect(rect, rect.Height / 2f);
 
-        using var bg = new LinearGradientBrush(rect, AgTheme.TintedBgStart, AgTheme.CardBg, LinearGradientMode.Horizontal);
+        var pillFill = AgTheme.CardBg;
+        using var bg = new SolidBrush(pillFill);
         g.FillPath(bg, path);
 
         var borderColor = AgTheme.Blend(_dotColor, AgTheme.Border, 0.55f);
@@ -72,8 +73,9 @@ public sealed class StatusPillForm : Form
         using var dot = new SolidBrush(_dotColor);
         g.FillEllipse(dot, 12.5f, cy - 4f, 8f, 8f);
 
-        var textRect = new RectangleF(27f, 0f, Width - 36f, Height);
-        AgTheme.DrawCrispText(g, _text, Font, textRect, AgTheme.Fg, StringAlignment.Near, StringAlignment.Center);
+        var textRect = new Rectangle(27, 0, Width - 36, Height);
+        AgTheme.DrawSharpText(g, _text, Font, textRect, AgTheme.Fg, pillFill,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
     }
 
     public void ShowStatus(string text, Point anchor, Color dotColor, int autoHideMs = 0)
