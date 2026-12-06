@@ -1,0 +1,37 @@
+name: "🐛 Bug 反馈"
+description: "遇到闪退、翻译失败、快捷键失效或界面错位？点这里提交"
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: "问题描述"
+      description: "简要说明发生了什么，以及你期望看到什么效果"
+      placeholder: "例如：在微信输入框按 Alt+T 没有替换文字..."
+    validations:
+      required: true
+  - type: input
+    id: app_context
+    attributes:
+      label: "出现问题的软件 / 浏览器"
+      placeholder: "例如：微信桌面版 / Chrome / Discord / VS Code"
+    validations:
+      required: false
+  - type: dropdown
+    id: engine
+    attributes:
+      label: "当前使用的翻译引擎策略"
+      options:
+        - "三引擎并发竞速（推荐）"
+        - "Google 双节点"
+        - "微软 Bing 直连"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "ZF翻译版本 & Windows 版本"
+      placeholder: "例如：v1.0.0 / Windows 11 24H2"
+    validations:
+      required: false

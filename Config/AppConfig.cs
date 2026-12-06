@@ -1,0 +1,134 @@
+using System.Text.Json;
+using Microsoft.Win32;
+
+namespace FlashTranslate.Config;
+
+public enum EngineMode
+{
+    RaceAll = 0,     // Google + Bing 并发竞速，谁先返回用谁（最快最稳）
+    GoogleOnly = 1,  // 仅 Google 双节点竞速
+    BingOnly = 2     // 仅微软必应国内直连
+}
+
+public sealed class HotkeySetting
+{
+    public uint Modifiers { get; set; }
+    public uint Key { get; set; }
+
+    public HotkeySetting() { }
+
+    public HotkeySetting(uint modifiers, Keys key)
+    {
+        Modifiers = modifiers;
+        Key = (uint)key;
+    }
+
+    public string ToDisplayString()
+    {
+        var parts = new List<string>();
+        if ((Modifiers & 0x0002) != 0) parts.Add("Ctrl");
+        if ((Modifiers & 0x0001) != 0) parts.Add("Alt");
+        if ((Modifiers & 0x0004) != 0) parts.Add("Shift");
+        if ((Modifiers & 0x0008) != 0) parts.Add("Win");
+        parts.Add(((Keys)Key).ToString());
+        return string.Join(" + ", parts);
+    }
+}
+
+public sealed class AppConfig
+{
+    public HotkeySetting PopupHotkey { get; set; } = new(0x0001, Keys.Q);   // Alt + Q
+    public HotkeySetting ReplaceHotkey { get; set; } = new(0x0001, Keys.T); // Alt + T
+
+    /// <summary>中文翻成哪种外语（默认 en）</summary>
+    public string ForeignTargetLang { get; set; } = "en";
+
+    /// <summary>外语翻成哪种母语（默认 zh-CN）</summary>
+    public string NativeTargetLang { get; set; } = "zh-CN";
+
+    /// <summary>引擎策略</summary>
+    public EngineMode Engine { get; set; } = EngineMode.RaceAll;
+
+    /// <summary>反重力 8 套架构主题索引（0~4深色，5~7浅色）</summary>
+    public int ThemeIndex { get; set; } = 0;
+
+    /// <summary>强调色调色索引（0=跟随主题，1~6=独立调色）</summary>
+    public int AccentIndex { get; set; } = 0;
+
+    /// <summary>划词翻译后自动复制到剪贴板</summary>
+    public bool AutoCopyOnPopup { get; set; } = false;
+
+    /// <summary>原地替换前如果没有选中文本，自动全选当前输入框</summary>
+    public bool AutoSelectAllOnReplace { get; set; } = true;
+
+    /// <summary>翻译完成后恢复原剪贴板内容</summary>
+    public bool RestoreClipboard { get; set; } = true;
+
+    /// <summary>开机自动启动</summary>
+    public bool AutoStart { get; set; } = false;
+
+    private static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        WriteIndented = true
+    };
+
+    public static string ConfigPath =>
+        Path.Combine(AppContext.BaseDirectory, "config.json");
+
+    public static AppConfig Load()
+    {
+        try
+        {
+            if (File.Exists(ConfigPath))
+            {
+                var json = File.ReadAllText(ConfigPath);
+                var cfg = JsonSerializer.Deserialize<AppConfig>(json);
+                if (cfg != null)
+                {
+                    cfg.PopupHotkey ??= new(0x0001, Keys.Q);
+                    cfg.ReplaceHotkey ??= new(0x0001, Keys.T);
+                    return cfg;
+                }
+            }
+        }
+        catch { }
+
+        var defaults = new AppConfig();
+        defaults.Save();
+        return defaults;
+    }
+
+    public void Save()
+    {
+        try
+        {
+            var json = JsonSerializer.Serialize(this, JsonOpts);
+            File.WriteAllText(ConfigPath, json);
+        }
+        catch { }
+    }
+
+    public static void ApplyAutoStart(bool enable)
+    {
+        const string runKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        const string appName = "ZF翻译";
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(runKeyPath, writable: true);
+            if (key == null) return;
+            // Clean up legacy key name if present
+            key.DeleteValue("FlashTranslate", throwOnMissingValue: false);
+            if (enable)
+            {
+                var exePath = Environment.ProcessPath;
+                if (!string.IsNullOrEmpty(exePath))
+                    key.SetValue(appName, $"\"{exePath}\"");
+            }
+            else
+            {
+                key.DeleteValue(appName, throwOnMissingValue: false);
+            }
+        }
+        catch { }
+    }
+}

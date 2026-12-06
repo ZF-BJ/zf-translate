@@ -1,0 +1,17 @@
+# Build artifacts
+bin/
+obj/
+publish/
+*.user
+*.suo
+*.cache
+
+# Local runtime config
+config.json
+
+# IDE / OS
+.vs/
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

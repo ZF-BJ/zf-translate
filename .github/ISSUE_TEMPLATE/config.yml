@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "💬 交流讨论区 (GitHub Discussions)"
+    url: https://github.com/ZF-BJ/zf-translate/discussions
+    about: "日常使用技巧、主题配色分享与开放式讨论"
