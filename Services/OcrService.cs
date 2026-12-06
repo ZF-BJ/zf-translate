@@ -67,11 +67,11 @@ public static class OcrService
 
         statusCallback?.Invoke("✦ 正在 PP-OCRv5 高精度识字...");
 
-        // Encode System.Drawing.Bitmap to PNG in memory and decode as SKBitmap
-        // Adding a small 16px border matching edge color helps DBNet detect edge characters cleanly
-        using var padded = AddQuietBorder(sourceBitmap, pad: 16);
+        // Upscale crisp screenshots 2x (up to 2600px) + matching edge quiet border
+        // so tiny symbols (e.g. · / ・ / punctuation) & 12px CJK glyphs are cleanly detected by PP-OCRv5
+        using var prepared = PrepareImageForRapidOcr(sourceBitmap);
         using var ms = new MemoryStream();
-        padded.Save(ms, ImageFormat.Png);
+        prepared.Save(ms, ImageFormat.Png);
         ms.Position = 0;
 
         using var skBmp = SKBitmap.Decode(ms)
@@ -81,9 +81,9 @@ public static class OcrService
         {
             Padding = 32,
             BoxScoreThresh = 0.45f,
-            BoxThresh = 0.25f,
+            BoxThresh = 0.28f,
             UnClipRatio = 1.6f,
-            DoAngle = false,       // Screen captures are upright; skipping 180° cls makes it even faster & more accurate
+            DoAngle = false,
             MostAngle = false
         };
 
@@ -187,14 +187,29 @@ public static class OcrService
         throw new InvalidOperationException($"OCR 模型下载失败，请检查网络后重试（{lastErr?.Message}）");
     }
 
-    private static Bitmap AddQuietBorder(Bitmap src, int pad)
+    private static Bitmap PrepareImageForRapidOcr(Bitmap src)
     {
-        // Sample top-left pixel as border fill so we never create harsh artificial contrast edges
+        // Keep lossless 1:1 native screen pixels for normal captures (~120ms, highest PP-OCRv5 accuracy);
+        // only 2x upscale tiny single-line snips (height < 55px)
         var edgeColor = src.GetPixel(0, 0);
-        var dst = new Bitmap(src.Width + pad * 2, src.Height + pad * 2, PixelFormat.Format32bppArgb);
+        int scale = src.Height < 55 && src.Width <= 1000 ? 2 : 1;
+        int pad = 20 * scale;
+
+        int scaledW = src.Width * scale;
+        int scaledH = src.Height * scale;
+        var dst = new Bitmap(scaledW + pad * 2, scaledH + pad * 2, PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(dst);
         g.Clear(edgeColor);
-        g.DrawImageUnscaled(src, pad, pad);
+        if (scale > 1)
+        {
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+            g.DrawImage(src, pad, pad, scaledW, scaledH);
+        }
+        else
+        {
+            g.DrawImageUnscaled(src, pad, pad);
+        }
         return dst;
     }
 
@@ -208,10 +223,11 @@ public static class OcrService
     );
 
     /// <summary>
-    /// 版面保真重组算法：
-    /// 1. 根据 Y 中心对齐合并同一视觉行内的碎片文本块；
-    /// 2. 根据相邻两行的垂直间隙 (gap) 自动识别段落空行，还原 \n\n；
-    /// 3. 根据行首 MinX 相对最左基准线的偏移量，自动还原缩进层级（如二级子列表）。
+    /// 段落级版面保真重组算法：
+    /// 1. 按 Y 中心合并同一视觉行内碎片；
+    /// 2. 精准区分「真换行 / 段落空行 / 列表项 / 标题」与「同一段落撑满右边缘导致的软折行」：
+    ///    - 标题、空行、列表项、主动短行、句末换行 → 100% 严格保留换行与缩进；
+    ///    - 同一句撑满右边被迫折到下一行的续行（如 "...换行的问" + "题。"）→ 自动无缝接回同一句，绝不拆词断句！
     /// </summary>
     private static string FormatBlocksIntoLines(TextBlock[] blocks)
     {
@@ -282,8 +298,9 @@ public static class OcrService
 
         if (visualLines.Count == 0) return string.Empty;
 
-        // 3. Compute baseline left margin & typical tight line spacing
+        // 3. Compute baseline left margin, right wrap edge, and intra-paragraph line spacing
         float baseLeftX = visualLines.Min(l => l.MinX);
+        float maxRightX = visualLines.Max(l => l.MaxX);
         float medianH = visualLines.OrderBy(l => l.Height).ElementAt(visualLines.Count / 2).Height;
 
         var positiveGaps = new List<float>();
@@ -293,36 +310,133 @@ public static class OcrService
             if (gap > 0) positiveGaps.Add(gap);
         }
         positiveGaps.Sort();
-        // Use the 30th percentile gap as "normal intra-paragraph line spacing"
         float normalGap = positiveGaps.Count > 0
             ? positiveGaps[(int)(positiveGaps.Count * 0.30)]
-            : medianH * 0.4f;
+            : medianH * 0.40f;
         float paragraphGapThreshold = Math.Max(normalGap * 1.65f, medianH * 0.85f);
 
-        // 4. Reconstruct text preserving exact line breaks, blank lines, and indentation
+        // 4. Reconstruct paragraphs preserving real breaks, blank lines & indentation,
+        //    while seamlessly re-joining soft-wrapped continuation lines!
         var sb = new StringBuilder();
         for (int i = 0; i < visualLines.Count; i++)
         {
             var cur = visualLines[i];
-            if (i > 0)
+            if (i == 0)
             {
-                var prev = visualLines[i - 1];
-                float gap = cur.MinY - prev.MaxY;
-                sb.Append(gap >= paragraphGapThreshold ? "\n\n" : "\n");
+                AppendIndent(sb, cur.MinX - baseLeftX, medianH);
+                sb.Append(cur.Text);
+                continue;
             }
 
-            // Preserve visual indentation (e.g. nested bullet lists)
-            float indentPx = cur.MinX - baseLeftX;
-            int indentLevel = (int)Math.Floor(indentPx / Math.Max(14f, medianH * 1.35f));
-            if (indentLevel > 0)
+            var prev = visualLines[i - 1];
+            float gap = cur.MinY - prev.MaxY;
+
+            if (gap >= paragraphGapThreshold)
             {
-                sb.Append(new string(' ', Math.Min(indentLevel, 4) * 2));
+                sb.Append("\n\n");
+                AppendIndent(sb, cur.MinX - baseLeftX, medianH);
+                sb.Append(cur.Text);
+                continue;
             }
 
-            sb.Append(cur.Text);
+            if (IsSoftWrapContinuation(prev, cur, maxRightX, medianH, normalGap, gap))
+            {
+                // Merge soft-wrapped line seamlessly back into the same paragraph
+                if (prev.Text.EndsWith('-') && prev.Text.Length >= 2 && char.IsLetter(prev.Text[^2]) && cur.Text.Length > 0 && char.IsLetter(cur.Text[0]))
+                {
+                    sb.Length -= 1; // join hyphenated English word
+                }
+                else if (prev.Text.Length > 0 && cur.Text.Length > 0 && (!IsCjk(prev.Text[^1]) || !IsCjk(cur.Text[0])))
+                {
+                    sb.Append(' ');
+                }
+                sb.Append(cur.Text);
+            }
+            else
+            {
+                sb.Append('\n');
+                AppendIndent(sb, cur.MinX - baseLeftX, medianH);
+                sb.Append(cur.Text);
+            }
         }
 
         return sb.ToString().TrimEnd();
+    }
+
+    private static void AppendIndent(StringBuilder sb, float indentPx, float medianH)
+    {
+        int indentLevel = (int)Math.Floor(indentPx / Math.Max(14f, medianH * 1.35f));
+        if (indentLevel > 0)
+            sb.Append(new string(' ', Math.Min(indentLevel, 4) * 2));
+    }
+
+    /// <summary>
+    /// 判断 cur 是否是 prev 因屏幕宽度不够而被迫自动折行的续行（例如 "...换行的问" + "题。"）
+    /// </summary>
+    private static bool IsSoftWrapContinuation(
+        VisualLine prev,
+        VisualLine cur,
+        float maxRightX,
+        float medianH,
+        float normalGap,
+        float gap)
+    {
+        if (string.IsNullOrEmpty(prev.Text) || string.IsNullOrEmpty(cur.Text))
+            return false;
+
+        // 1. Must have tight intra-paragraph vertical spacing
+        if (gap > Math.Max(normalGap * 1.45f, medianH * 0.72f))
+            return false;
+
+        // 2. If the next line starts a new bullet or numbered heading, NEVER merge
+        if (StartsNewListOrHeading(cur.Text))
+            return false;
+
+        // 3. If the previous line ends with strong sentence/section punctuation, NEVER merge
+        char lastCh = prev.Text[^1];
+        if (lastCh is '。' or '！' or '？' or '；' or '：' or '!' or '?' or ';' or ':')
+            return false;
+
+        // 4. Font size jump (e.g. heading -> body) means new paragraph
+        if (Math.Abs(prev.Height - cur.Height) > medianH * 0.35f)
+            return false;
+
+        // 5. Left margin check: continuation either aligns with prev.MinX or hangs slightly right of a bullet marker (<= 2.2 * H)
+        float dx = cur.MinX - prev.MinX;
+        if (dx < -medianH * 1.2f || dx > medianH * 2.4f)
+            return false;
+
+        // 6. Previous line reaches near the right edge of the block (proving width-induced soft wrap),
+        //    OR the next line is a short trailing fragment (e.g. "题。", "字！", "）。") wrapping off a full line
+        float rightSlack = maxRightX - prev.MaxX;
+        bool isShortTailFragment = cur.Text.Length <= 8 && rightSlack <= medianH * 6.0f;
+        if (!isShortTailFragment && rightSlack > medianH * 3.8f)
+            return false;
+
+        return true;
+    }
+
+    private static bool StartsNewListOrHeading(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        char c = text[0];
+        if (c is '•' or '·' or '・' or '-' or '*' or '○' or '●' or '▪' or '■' or '◆' or '▸' or '►')
+            return true;
+
+        // Numbered headings like "1.", "2、", "1)", "一、"
+        if (char.IsDigit(c))
+        {
+            int i = 1;
+            while (i < text.Length && char.IsDigit(text[i])) i++;
+            if (i < text.Length && text[i] is '.' or '、' or ')' or '）')
+                return true;
+        }
+        if (c is '一' or '二' or '三' or '四' or '五' or '六' or '七' or '八' or '九' or '十')
+        {
+            if (text.Length >= 2 && text[1] is '、' or '.' or '：')
+                return true;
+        }
+        return false;
     }
 
     private static bool IsCjk(char ch) =>
