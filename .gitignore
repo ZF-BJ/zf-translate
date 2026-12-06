@@ -12,9 +12,12 @@ ZFTranslate-*.exe
 # Local runtime config
 config.json
 
-# IDE / OS
+# IDE / OS / Local video build cache
 .vs/
 .vscode/
 .idea/
 Thumbs.db
 .DS_Store
+video/_build/
+video/__pycache__/
+**/__pycache__/
