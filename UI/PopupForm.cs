@@ -17,12 +17,14 @@ public sealed class PopupForm : Form
     private readonly RichTextBox _resultBox;
     private readonly Panel _footerPanel;
     private readonly Label _metaLabel;
+    private readonly AgPillButton _speakButton;
     private readonly AgPillButton _copyButton;
     private readonly AgPillButton _replaceButton;
 
     private bool _pinned;
     private string _currentSourceText = "";
     private string _currentTranslatedText = "";
+    private string _currentTargetLang = "zh-CN";
     private bool _suppressLangChange;
     private Point _dragStart;
     private bool _dragging;
@@ -33,6 +35,8 @@ public sealed class PopupForm : Form
 
     public event Func<string, string, Task>? RetranslateRequested;
     public event Func<string, Task>? ReplaceRequested;
+    public event Func<string, string, Task>? SpeakRequested;
+    public event Action? StopSpeakRequested;
 
     private static readonly (string Code, string ShortLabel)[] QuickLangs =
     [
@@ -241,7 +245,7 @@ public sealed class PopupForm : Form
             Text = "替换",
             Variant = AgButtonVariant.Secondary,
             CornerRadius = 9,
-            Width = 68,
+            Width = 60,
             Height = 30,
             Dock = DockStyle.Right
         };
@@ -254,11 +258,30 @@ public sealed class PopupForm : Form
                 await ReplaceRequested(text);
         };
 
-        var gap = new Panel { Dock = DockStyle.Right, Width = 7, BackColor = Color.Transparent };
+        _speakButton = new AgPillButton
+        {
+            Text = "朗读",
+            Variant = AgButtonVariant.Secondary,
+            CornerRadius = 9,
+            Width = 58,
+            Height = 30,
+            Dock = DockStyle.Right
+        };
+        _speakButton.Click += async (_, _) =>
+        {
+            if (string.IsNullOrEmpty(_currentTranslatedText)) return;
+            if (SpeakRequested != null)
+                await SpeakRequested(_currentTranslatedText, _currentTargetLang);
+        };
+
+        var gap1 = new Panel { Dock = DockStyle.Right, Width = 6, BackColor = Color.Transparent };
+        var gap2 = new Panel { Dock = DockStyle.Right, Width = 6, BackColor = Color.Transparent };
 
         _footerPanel.Controls.Add(_metaLabel);
+        _footerPanel.Controls.Add(_speakButton);
+        _footerPanel.Controls.Add(gap2);
         _footerPanel.Controls.Add(_replaceButton);
-        _footerPanel.Controls.Add(gap);
+        _footerPanel.Controls.Add(gap1);
         _footerPanel.Controls.Add(_copyButton);
 
         var bodyHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 6, 0, 0), BackColor = Color.Transparent };
@@ -311,7 +334,17 @@ public sealed class PopupForm : Form
         _dividerLine.Invalidate();
         _copyButton.Invalidate();
         _replaceButton.Invalidate();
+        _speakButton.Invalidate();
         _footerPanel.Invalidate();
+    }
+
+    public void SetSpeakingState(bool playing)
+    {
+        if (IsDisposed) return;
+        if (InvokeRequired) { BeginInvoke(() => SetSpeakingState(playing)); return; }
+        _speakButton.Text = playing ? "停止" : "朗读";
+        _speakButton.ActiveHighlight = playing;
+        _speakButton.Invalidate();
     }
 
     public void ShowLoading(Point anchor, string sourceText, string targetLang)
@@ -319,6 +352,7 @@ public sealed class PopupForm : Form
         RefreshTheme();
         _currentSourceText = sourceText;
         _currentTranslatedText = "";
+        _currentTargetLang = targetLang;
         _statusDotColor = AgTheme.Accent;
 
         SelectQuickLang(targetLang);
@@ -329,6 +363,9 @@ public sealed class PopupForm : Form
         _copyButton.Text = "复制";
         _copyButton.Enabled = false;
         _replaceButton.Enabled = false;
+        _speakButton.Enabled = false;
+        _speakButton.Text = "朗读";
+        _speakButton.ActiveHighlight = false;
 
         ResizeToFit("✦ 极光多引擎并发翻译中...");
         PositionNearAnchor(anchor);
@@ -349,9 +386,11 @@ public sealed class PopupForm : Form
     {
         _currentSourceText = result.SourceText;
         _currentTranslatedText = result.TranslatedText;
+        _currentTargetLang = result.TargetLang;
         _statusDotColor = AgTheme.Success;
 
         SelectQuickLang(result.TargetLang);
+        _sourcePreviewLabel.Text = result.SourceText.Replace('\r', ' ').Replace('\n', ' ');
         _resultBox.ForeColor = AgTheme.Fg;
         _resultBox.Text = result.TranslatedText;
         _metaLabel.Text = result.FromCache
@@ -359,6 +398,7 @@ public sealed class PopupForm : Form
             : $"{result.EngineName} · {result.ElapsedMs}ms";
         _copyButton.Enabled = true;
         _replaceButton.Enabled = true;
+        _speakButton.Enabled = true;
 
         ResizeToFit(result.TranslatedText);
         KeepInsideScreen();
@@ -374,6 +414,7 @@ public sealed class PopupForm : Form
         _metaLabel.Text = "请求失败";
         _copyButton.Enabled = false;
         _replaceButton.Enabled = false;
+        _speakButton.Enabled = false;
         ResizeToFit(message);
         KeepInsideScreen();
         _footerPanel.Invalidate();
@@ -381,6 +422,7 @@ public sealed class PopupForm : Form
 
     public void HidePopup()
     {
+        StopSpeakRequested?.Invoke();
         UninstallOutsideClickHook();
         Hide();
     }

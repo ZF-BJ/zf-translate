@@ -11,9 +11,11 @@ public sealed class TrayAppContext : ApplicationContext
 
     private const int HotkeyIdPopup = 1001;
     private const int HotkeyIdReplace = 1002;
+    private const int HotkeyIdOcr = 1003;
 
     private readonly AppConfig _config;
     private readonly TranslationService _translator;
+    private readonly SpeechService _speech;
     private readonly Icon _appIcon;
     private readonly NotifyIcon _trayIcon;
     private readonly HotkeyMessageWindow _hotkeyWindow;
@@ -23,6 +25,7 @@ public sealed class TrayAppContext : ApplicationContext
     private readonly CancellationTokenSource _appCts = new();
 
     private CancellationTokenSource? _activeOpCts;
+    private UpdateCheckResult? _cachedUpdateInfo;
     private bool _isBusy;
 
     public TrayAppContext()
@@ -30,13 +33,17 @@ public sealed class TrayAppContext : ApplicationContext
         _config = AppConfig.Load();
         AgTheme.ActiveThemeIndex = _config.ThemeIndex;
         AgTheme.ActiveAccentIndex = _config.AccentIndex;
+
         _translator = new TranslationService();
-        _translator.StartWarmUp(); // 启动即后台预热 TLS 连接和必应 Token
+        _translator.StartWarmUp();
+        _speech = new SpeechService();
 
         _appIcon = IconFactory.CreateAppIcon(64);
         _popupForm = new PopupForm();
         _statusPill = new StatusPillForm();
-        _settingsForm = new SettingsForm(_config, _appIcon, OnSettingsUpdated, OnThemeChanged);
+        _settingsForm = new SettingsForm(_config, _appIcon, OnSettingsUpdated, OnThemeChanged, CheckUpdateAsync);
+
+        _speech.PlayingStateChanged += playing => _popupForm.SetSpeakingState(playing);
 
         _popupForm.RetranslateRequested += async (source, targetLang) =>
         {
@@ -47,6 +54,14 @@ public sealed class TrayAppContext : ApplicationContext
             await Task.Delay(40);
             await ClipboardHelper.PasteAndRestoreAsync(translatedText, null, restoreClipboard: false);
         };
+        _popupForm.SpeakRequested += async (text, lang) =>
+        {
+            if (_speech.IsPlaying)
+                _speech.Stop();
+            else
+                await _speech.SpeakAsync(text, lang);
+        };
+        _popupForm.StopSpeakRequested += () => _speech.Stop();
 
         _hotkeyWindow = new HotkeyMessageWindow();
         _hotkeyWindow.HotkeyPressed += OnHotkeyPressed;
@@ -67,14 +82,23 @@ public sealed class TrayAppContext : ApplicationContext
         RegisterAllHotkeys(showErrorBalloon: true);
         StartSingleInstancePipeListener();
 
-        // 首次打开直接弹出设置/体验窗，确保用户一眼看到并可当场试用
+        if (_config.AutoCheckUpdate)
+        {
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(3500);
+                if (!_appCts.IsCancellationRequested)
+                    await CheckUpdateAsync(interactive: false);
+            });
+        }
+
         ShowSettings();
     }
 
     private string BuildTooltip()
     {
-        var tip = $"ZF翻译\n划词: {_config.PopupHotkey.ToDisplayString()}\n替换: {_config.ReplaceHotkey.ToDisplayString()}";
-        return tip.Length <= 63 ? tip : "ZF翻译 · 极速全局翻译";
+        var tip = $"ZF翻译 v{AppConfig.CurrentVersion}\n划词:{_config.PopupHotkey.ToDisplayString()} 替换:{_config.ReplaceHotkey.ToDisplayString()}";
+        return tip.Length <= 63 ? tip : $"ZF翻译 v{AppConfig.CurrentVersion}";
     }
 
     private ContextMenuStrip BuildTrayMenu()
@@ -85,13 +109,25 @@ public sealed class TrayAppContext : ApplicationContext
         openItem.Click += (_, _) => ShowSettings();
         menu.Items.Add(openItem);
 
-        var engineMenu = new ToolStripMenuItem("⚡ 翻译引擎模式");
+        var ocrItem = new ToolStripMenuItem($"📷 截图 OCR 翻译 ({_config.OcrHotkey.ToDisplayString()})");
+        ocrItem.Click += (_, _) => _ = HandleOcrTranslateAsync();
+        menu.Items.Add(ocrItem);
+
+        var engineMenu = new ToolStripMenuItem("✦ 翻译引擎模式");
         AddEngineOption(engineMenu, "三引擎并发竞速（推荐）", EngineMode.RaceAll);
         AddEngineOption(engineMenu, "仅 Google 双节点", EngineMode.GoogleOnly);
         AddEngineOption(engineMenu, "仅微软 Bing 直连", EngineMode.BingOnly);
         menu.Items.Add(engineMenu);
 
-        var sponsorItem = new ToolStripMenuItem("☕ 赞助作者");
+        var updateItem = new ToolStripMenuItem("🔄 检查更新 (GitHub)");
+        updateItem.Click += (_, _) =>
+        {
+            ShowSettings();
+            _ = CheckUpdateAsync(interactive: true);
+        };
+        menu.Items.Add(updateItem);
+
+        var sponsorItem = new ToolStripMenuItem("✦ 赞助作者");
         sponsorItem.Click += (_, _) =>
         {
             ShowSettings();
@@ -139,10 +175,45 @@ public sealed class TrayAppContext : ApplicationContext
         _popupForm.RefreshTheme();
     }
 
+    private async Task CheckUpdateAsync(bool interactive)
+    {
+        try
+        {
+            var result = await UpdateService.CheckForUpdateAsync(_appCts.Token);
+            _cachedUpdateInfo = result;
+            _settingsForm.SetUpdateStatusBadge(result);
+
+            if (interactive)
+            {
+                _settingsForm.BeginInvoke(() =>
+                {
+                    using var dlg = new UpdateDialogForm(result, _appIcon, ExitApp);
+                    dlg.ShowDialog(_settingsForm);
+                });
+            }
+            else if (result.HasUpdate)
+            {
+                _trayIcon.ShowBalloonTip(
+                    4000,
+                    $"ZF翻译 发现新版本 v{result.LatestVersion}",
+                    "点击托盘图标打开设置，即可一键原地自动升级！",
+                    ToolTipIcon.Info);
+            }
+        }
+        catch (Exception ex)
+        {
+            if (interactive)
+            {
+                _settingsForm.SetUpdateStatusBadge(null, $"检查更新失败：{ex.Message}");
+            }
+        }
+    }
+
     private void RegisterAllHotkeys(bool showErrorBalloon)
     {
         Win32.UnregisterHotKey(_hotkeyWindow.Handle, HotkeyIdPopup);
         Win32.UnregisterHotKey(_hotkeyWindow.Handle, HotkeyIdReplace);
+        Win32.UnregisterHotKey(_hotkeyWindow.Handle, HotkeyIdOcr);
 
         bool ok1 = Win32.RegisterHotKey(
             _hotkeyWindow.Handle,
@@ -156,11 +227,18 @@ public sealed class TrayAppContext : ApplicationContext
             _config.ReplaceHotkey.Modifiers | Win32.MOD_NOREPEAT,
             _config.ReplaceHotkey.Key);
 
-        if (showErrorBalloon && (!ok1 || !ok2))
+        bool ok3 = Win32.RegisterHotKey(
+            _hotkeyWindow.Handle,
+            HotkeyIdOcr,
+            _config.OcrHotkey.Modifiers | Win32.MOD_NOREPEAT,
+            _config.OcrHotkey.Key);
+
+        if (showErrorBalloon && (!ok1 || !ok2 || !ok3))
         {
             var failed = new List<string>();
             if (!ok1) failed.Add($"划词 {_config.PopupHotkey.ToDisplayString()}");
             if (!ok2) failed.Add($"替换 {_config.ReplaceHotkey.ToDisplayString()}");
+            if (!ok3) failed.Add($"截图OCR {_config.OcrHotkey.ToDisplayString()}");
             _trayIcon.ShowBalloonTip(
                 3000,
                 "ZF翻译 快捷键冲突",
@@ -174,13 +252,11 @@ public sealed class TrayAppContext : ApplicationContext
         if (_isBusy) return;
 
         if (hotkeyId == HotkeyIdPopup)
-        {
             _ = HandlePopupTranslateAsync();
-        }
         else if (hotkeyId == HotkeyIdReplace)
-        {
             _ = HandleInPlaceReplaceAsync();
-        }
+        else if (hotkeyId == HotkeyIdOcr)
+            _ = HandleOcrTranslateAsync();
     }
 
     private async Task HandlePopupTranslateAsync()
@@ -198,26 +274,16 @@ public sealed class TrayAppContext : ApplicationContext
 
             if (string.IsNullOrWhiteSpace(text))
             {
-                _statusPill.ShowStatus("未检测到选中文字", cursorPos, Color.FromArgb(251, 191, 36), 1100);
+                _statusPill.ShowStatus("未检测到选中文字", cursorPos, AgTheme.Warning, 1100);
                 return;
             }
 
-            // 立刻把原剪贴板恢复（如果用户不要求自动复制译文）
             if (_config.RestoreClipboard && !_config.AutoCopyOnPopup)
             {
                 ClipboardHelper.RestoreIfUnchanged(prevClip, seqAfterCopy);
             }
 
-            var targetLang = TranslationService.ResolveTargetLanguage(text, _config);
-            _popupForm.ShowLoading(cursorPos, text, targetLang);
-
-            var result = await _translator.TranslateAsync(text, _config, targetLang, ct);
-            _popupForm.ShowResult(result);
-
-            if (_config.AutoCopyOnPopup && !string.IsNullOrEmpty(result.TranslatedText))
-            {
-                ClipboardHelper.SafeSetText(result.TranslatedText);
-            }
+            await ShowAndTranslateInPopupAsync(cursorPos, text, ct);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -227,6 +293,68 @@ public sealed class TrayAppContext : ApplicationContext
         finally
         {
             _isBusy = false;
+        }
+    }
+
+    private async Task HandleOcrTranslateAsync()
+    {
+        _isBusy = true;
+        _activeOpCts?.Cancel();
+        _activeOpCts = new CancellationTokenSource();
+        var ct = _activeOpCts.Token;
+
+        try
+        {
+            _popupForm.HidePopup();
+            await ClipboardHelper.WaitModifiersReleasedAsync(100);
+
+            OcrCaptureResult? capture;
+            using (var captureForm = new OcrCaptureForm())
+            {
+                var dr = captureForm.ShowDialog();
+                capture = dr == DialogResult.OK ? captureForm.CaptureResult : null;
+            }
+
+            if (capture == null) return;
+
+            using (capture.CroppedBitmap)
+            {
+                _statusPill.ShowStatus("✦ 正在离线 OCR 识字...", capture.ScreenAnchor, AgTheme.Accent);
+                var recognized = await OcrService.RecognizeAsync(capture.CroppedBitmap);
+                _statusPill.Hide();
+
+                if (string.IsNullOrWhiteSpace(recognized))
+                {
+                    _statusPill.ShowStatus("未在截图区域识别到文字", capture.ScreenAnchor, AgTheme.Warning, 1400);
+                    return;
+                }
+
+                await ShowAndTranslateInPopupAsync(capture.ScreenAnchor, recognized, ct);
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            _statusPill.ShowStatus($"OCR 失败：{ex.Message}", Cursor.Position, AgTheme.Error, 2400);
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task ShowAndTranslateInPopupAsync(Point anchor, string text, CancellationToken ct)
+    {
+        var cleaned = _config.SmartJoinLines ? TranslationService.CleanPdfLineBreaks(text) : text;
+        var targetLang = TranslationService.ResolveTargetLanguage(cleaned, _config);
+        _popupForm.ShowLoading(anchor, cleaned, targetLang);
+
+        var result = await _translator.TranslateAsync(cleaned, _config, targetLang, ct);
+        _popupForm.ShowResult(result);
+
+        if (_config.AutoCopyOnPopup && !string.IsNullOrEmpty(result.TranslatedText))
+        {
+            ClipboardHelper.SafeSetText(result.TranslatedText);
         }
     }
 
@@ -245,7 +373,7 @@ public sealed class TrayAppContext : ApplicationContext
 
             if (string.IsNullOrWhiteSpace(text))
             {
-                _statusPill.ShowStatus("输入框为空或未选中文字", anchor, Color.FromArgb(251, 191, 36), 1100);
+                _statusPill.ShowStatus("输入框为空或未选中文字", anchor, AgTheme.Warning, 1100);
                 return;
             }
 
@@ -269,7 +397,7 @@ public sealed class TrayAppContext : ApplicationContext
         }
         catch (Exception ex)
         {
-            _statusPill.ShowStatus($"× {ex.Message}", anchor, Color.FromArgb(248, 113, 113), 2200);
+            _statusPill.ShowStatus($"× {ex.Message}", anchor, AgTheme.Error, 2200);
         }
         finally
         {
@@ -295,14 +423,8 @@ public sealed class TrayAppContext : ApplicationContext
 
     public void ShowSettings()
     {
-        if (!_settingsForm.Visible)
-        {
-            _settingsForm.Show();
-        }
-        if (_settingsForm.WindowState == FormWindowState.Minimized)
-        {
-            _settingsForm.WindowState = FormWindowState.Normal;
-        }
+        if (!_settingsForm.Visible) _settingsForm.Show();
+        if (_settingsForm.WindowState == FormWindowState.Minimized) _settingsForm.WindowState = FormWindowState.Normal;
         _settingsForm.Activate();
         _settingsForm.BringToFront();
     }
@@ -316,23 +438,12 @@ public sealed class TrayAppContext : ApplicationContext
                 try
                 {
                     await using var server = new NamedPipeServerStream(
-                        PipeName,
-                        PipeDirection.In,
-                        1,
-                        PipeTransmissionMode.Byte,
-                        PipeOptions.Asynchronous);
-
+                        PipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
                     await server.WaitForConnectionAsync(_appCts.Token);
                     _settingsForm.BeginInvoke(ShowSettings);
                 }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
-                catch
-                {
-                    await Task.Delay(300);
-                }
+                catch (OperationCanceledException) { break; }
+                catch { await Task.Delay(300); }
             }
         });
     }
@@ -342,12 +453,14 @@ public sealed class TrayAppContext : ApplicationContext
         _appCts.Cancel();
         Win32.UnregisterHotKey(_hotkeyWindow.Handle, HotkeyIdPopup);
         Win32.UnregisterHotKey(_hotkeyWindow.Handle, HotkeyIdReplace);
+        Win32.UnregisterHotKey(_hotkeyWindow.Handle, HotkeyIdOcr);
         _hotkeyWindow.DestroyHandle();
         _trayIcon.Visible = false;
         _trayIcon.Dispose();
         _popupForm.Dispose();
         _statusPill.Dispose();
         _settingsForm.Dispose();
+        _speech.Dispose();
         _translator.Dispose();
         _appIcon.Dispose();
         ExitThread();
@@ -356,11 +469,7 @@ public sealed class TrayAppContext : ApplicationContext
     private sealed class HotkeyMessageWindow : NativeWindow
     {
         public event Action<int>? HotkeyPressed;
-
-        public HotkeyMessageWindow()
-        {
-            CreateHandle(new CreateParams());
-        }
+        public HotkeyMessageWindow() => CreateHandle(new CreateParams());
 
         protected override void WndProc(ref Message m)
         {

@@ -2,6 +2,9 @@
 bin/
 obj/
 publish/
+publish-lite/
+publish-standalone/
+ZFTranslate-*.exe
 *.user
 *.suo
 *.cache

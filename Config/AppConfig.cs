@@ -37,8 +37,11 @@ public sealed class HotkeySetting
 
 public sealed class AppConfig
 {
+    public const string CurrentVersion = "1.1.0";
+
     public HotkeySetting PopupHotkey { get; set; } = new(0x0001, Keys.Q);   // Alt + Q
     public HotkeySetting ReplaceHotkey { get; set; } = new(0x0001, Keys.T); // Alt + T
+    public HotkeySetting OcrHotkey { get; set; } = new(0x0001, Keys.S);     // Alt + S
 
     /// <summary>中文翻成哪种外语（默认 en）</summary>
     public string ForeignTargetLang { get; set; } = "en";
@@ -64,6 +67,12 @@ public sealed class AppConfig
     /// <summary>翻译完成后恢复原剪贴板内容</summary>
     public bool RestoreClipboard { get; set; } = true;
 
+    /// <summary>PDF/文档智能去换行（自动合并非段落断行与英文连字符）</summary>
+    public bool SmartJoinLines { get; set; } = true;
+
+    /// <summary>启动时静默检查 GitHub 新版本</summary>
+    public bool AutoCheckUpdate { get; set; } = true;
+
     /// <summary>开机自动启动</summary>
     public bool AutoStart { get; set; } = false;
 
@@ -87,6 +96,7 @@ public sealed class AppConfig
                 {
                     cfg.PopupHotkey ??= new(0x0001, Keys.Q);
                     cfg.ReplaceHotkey ??= new(0x0001, Keys.T);
+                    cfg.OcrHotkey ??= new(0x0001, Keys.S);
                     return cfg;
                 }
             }
@@ -116,7 +126,6 @@ public sealed class AppConfig
         {
             using var key = Registry.CurrentUser.OpenSubKey(runKeyPath, writable: true);
             if (key == null) return;
-            // Clean up legacy key name if present
             key.DeleteValue("FlashTranslate", throwOnMissingValue: false);
             if (enable)
             {

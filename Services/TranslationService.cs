@@ -118,6 +118,71 @@ public sealed partial class TranslationService : IDisposable
         return isMostlyChinese ? config.ForeignTargetLang : config.NativeTargetLang;
     }
 
+    /// <summary>
+    /// 智能去换行（PDF/论文/代码注释神器）：
+    /// 保留空行段落和列表项换行，自动合并英文断词连字符与句中硬回车。
+    /// </summary>
+    public static string CleanPdfLineBreaks(string raw)
+    {
+        if (!raw.Contains('\n') && !raw.Contains('\r')) return raw;
+
+        var normalized = raw.Replace("\r\n", "\n").Replace('\r', '\n');
+        // Split paragraphs by blank lines
+        var paragraphs = BlankLineSplitRegex().Split(normalized);
+        var resultParagraphs = new List<string>(paragraphs.Length);
+
+        foreach (var para in paragraphs)
+        {
+            var lines = para.Split('\n');
+            var sb = new System.Text.StringBuilder();
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var line = lines[i].Trim();
+                if (line.Length == 0) continue;
+
+                if (sb.Length == 0)
+                {
+                    sb.Append(line);
+                    continue;
+                }
+
+                // Preserve explicit bullet / numbered list items
+                bool isListLine = ListPrefixRegex().IsMatch(line);
+                char prevLast = sb[^1];
+                bool prevEndedSentence = prevLast is '。' or '！' or '？' or '；' or '.' or '!' or '?' or ':';
+
+                if (isListLine)
+                {
+                    sb.Append('\n').Append(line);
+                }
+                else if (prevLast == '-' && sb.Length >= 2 && char.IsLetter(sb[^2]) && char.IsLetter(line[0]))
+                {
+                    // Merge hyphenated English word across line break: "transla-\ntion" -> "translation"
+                    sb.Length -= 1;
+                    sb.Append(line);
+                }
+                else if (prevEndedSentence && line.Length < 40)
+                {
+                    sb.Append('\n').Append(line);
+                }
+                else
+                {
+                    bool prevIsCjk = prevLast is >= '\u4E00' and <= '\u9FFF' or >= '\u3000' and <= '\u303F';
+                    bool nextIsCjk = line[0] is >= '\u4E00' and <= '\u9FFF';
+                    if (!prevIsCjk || !nextIsCjk)
+                        sb.Append(' ');
+                    sb.Append(line);
+                }
+            }
+
+            if (sb.Length > 0)
+                resultParagraphs.Add(sb.ToString());
+        }
+
+        return string.Join("\n\n", resultParagraphs);
+    }
+
     public async Task<TranslationResult> TranslateAsync(
         string text,
         AppConfig config,
@@ -128,6 +193,11 @@ public sealed partial class TranslationService : IDisposable
         if (string.IsNullOrEmpty(text))
         {
             return new TranslationResult("", "", config.NativeTargetLang, "None", 0);
+        }
+
+        if (config.SmartJoinLines)
+        {
+            text = CleanPdfLineBreaks(text);
         }
 
         var targetLang = string.IsNullOrWhiteSpace(explicitTargetLang)
@@ -353,6 +423,12 @@ public sealed partial class TranslationService : IDisposable
 
     [GeneratedRegex(@"params_AbusePreventionHelper\s*=\s*\[(\d+),""([^""]+)""")]
     private static partial Regex AbuseRegex();
+
+    [GeneratedRegex(@"\n\s*\n+")]
+    private static partial Regex BlankLineSplitRegex();
+
+    [GeneratedRegex(@"^([-*•·]|(\d+[\.\)]))(\s|$)")]
+    private static partial Regex ListPrefixRegex();
 
     public void Dispose()
     {

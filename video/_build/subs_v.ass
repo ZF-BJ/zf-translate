@@ -1,0 +1,35 @@
+﻿[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Noto Sans SC Bold,54,&H00FFFFFF,&H000000FF,&H000066FF,&H80000000,-1,0,0,0,100,100,1,0,1,5,2,2,42,42,230,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:01.50,0:00:03.83,Default,,0,0,0,,大家好，这里是硅基Si！
+Dialogue: 0,0:00:03.87,0:00:07.77,Default,,0,0,0,,受够了翻译软件几百兆太卡、来回复制粘贴？
+Dialogue: 0,0:00:07.81,0:00:12.50,Default,,0,0,0,,我开源了一款仅 400KB 的翻译神器 ZF翻译
+Dialogue: 0,0:00:12.54,0:00:16.24,Default,,0,0,0,,免费免 API Key，国内直连秒开！
+Dialogue: 0,0:00:16.63,0:00:20.37,Default,,0,0,0,,核心神技 1：Alt + T 输入框原地替换
+Dialogue: 0,0:00:20.41,0:00:24.84,Default,,0,0,0,,微信 / Discord / 浏览器打完中文不用全选
+Dialogue: 0,0:00:24.88,0:00:28.62,Default,,0,0,0,,按一下 Alt+T，原地秒变地道英文直接发！
+Dialogue: 0,0:00:28.66,0:00:30.85,Default,,0,0,0,,替换完自动无损恢复原剪贴板
+Dialogue: 0,0:00:31.24,0:00:35.23,Default,,0,0,0,,核心神技 2：Alt + Q 划词秒弹浮岛
+Dialogue: 0,0:00:35.27,0:00:39.84,Default,,0,0,0,,看文档、看代码报错，选中按 Alt+Q 秒出译文
+Dialogue: 0,0:00:39.88,0:00:43.10,Default,,0,0,0,,鼠标旁无边框浮窗，不抢当前窗口焦点
+Dialogue: 0,0:00:43.14,0:00:46.56,Default,,0,0,0,,支持图钉固定、一键复制与中英日韩秒切
+Dialogue: 0,0:00:46.95,0:00:51.51,Default,,0,0,0,,纯 .NET 8 Win32 原生打造，零 WebView 内核
+Dialogue: 0,0:00:51.55,0:00:55.68,Default,,0,0,0,,Google 双节点 + 微软 Bing 国内直连三路竞速
+Dialogue: 0,0:00:55.72,0:00:58.99,Default,,0,0,0,,谁先返回立刻用谁，免折腾免配置 API Key
+Dialogue: 0,0:00:59.03,0:01:01.72,Default,,0,0,0,,内置内存缓存，重复查询 0ms 瞬出！
+Dialogue: 0,0:01:02.11,0:01:06.96,Default,,0,0,0,,颜值拉满：内置 8 套深浅护眼主题 + 7 色调色
+Dialogue: 0,0:01:07.00,0:01:11.84,Default,,0,0,0,,极光浮岛 / 赛博全息 / 青瓷护眼 / 苹果瓷白
+Dialogue: 0,0:01:11.88,0:01:15.36,Default,,0,0,0,,主窗口、划词浮岛与状态胶囊同步变色！
+Dialogue: 0,0:01:15.75,0:01:20.40,Default,,0,0,0,,ZF翻译已 MIT 全开源，400KB 单文件双击即用
+Dialogue: 0,0:01:20.44,0:01:23.88,Default,,0,0,0,,GitHub 开源地址与下载方式请看简介
+Dialogue: 0,0:01:23.92,0:01:29.61,Default,,0,0,0,,关注「硅基Si」，下期发 Win+Mac AI 桌面端自选安装器！
