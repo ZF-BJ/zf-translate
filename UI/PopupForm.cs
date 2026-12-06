@@ -57,6 +57,7 @@ public sealed class PopupForm : Form
     public PopupForm()
     {
         FormBorderStyle = FormBorderStyle.None;
+        AutoScaleMode = AutoScaleMode.None;
         StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false;
         TopMost = true;
@@ -78,11 +79,11 @@ public sealed class PopupForm : Form
         _headerPanel.Paint += (_, e) =>
         {
             var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
+            AgTheme.ConfigureHighQuality(g);
             AgTheme.PaintLogoBadge(g, new RectangleF(0, 5, 24, 24));
 
             using var titleFont = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold);
-            TextRenderer.DrawText(g, "ZF翻译", titleFont, new Point(32, 8), AgTheme.Fg);
+            AgTheme.DrawCrispText(g, "ZF翻译", titleFont, 31f, 8f, AgTheme.Fg);
         };
 
         _closeButton = new AgPillButton

@@ -66,13 +66,14 @@ public sealed class SettingsForm : Form
 
         Text = "ZF翻译 · Antigravity Control Center";
         Icon = appIcon;
+        AutoScaleMode = AutoScaleMode.None;
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.CenterScreen;
         DoubleBuffered = true;
         BackColor = AgTheme.ModalBg;
         ForeColor = AgTheme.Fg;
         Font = new Font("Microsoft YaHei UI", 9f);
-        ClientSize = new Size(564, 738);
+        ClientSize = new Size(568, 748);
 
         // === 1. Top Aurora Header ===
         _headerPanel = new Panel
@@ -118,26 +119,27 @@ public sealed class SettingsForm : Form
         _themeCard = new AgGlassCard
         {
             Location = new Point(padX, y),
-            Size = new Size(cardW, 152),
+            Size = new Size(cardW, 160),
             CornerRadius = 14
         };
 
-        AddMutedLabel(_themeCard, "架构主题 · 8 套预设（深/浅背景同步切换）", 15, 10);
+        AddMutedLabel(_themeCard, "架构主题 · 8 套预设（深/浅背景同步切换）", 15, 11);
         _themeBadgeLabel = new Label
         {
             Text = AgTheme.Current.Name,
             Font = new Font("Microsoft YaHei UI", 8.25f, FontStyle.Bold),
             ForeColor = AgTheme.Accent,
-            AutoSize = true,
+            TextAlign = ContentAlignment.MiddleRight,
             BackColor = Color.Transparent,
-            Location = new Point(cardW - 82, 10)
+            Location = new Point(cardW - 115, 10),
+            Size = new Size(100, 18)
         };
         _themeCard.Controls.Add(_themeBadgeLabel);
 
         _themeGrid = new AgThemeGrid
         {
-            Location = new Point(15, 30),
-            Size = new Size(cardW - 30, 74),
+            Location = new Point(13, 31),
+            Size = new Size(cardW - 26, 80),
             SelectedIndex = _config.ThemeIndex
         };
         _themeGrid.ThemeChanged += (_, _) =>
@@ -148,21 +150,21 @@ public sealed class SettingsForm : Form
             _onThemeChanged();
         };
 
-        AddMutedLabel(_themeCard, "强调色调色 · Accent", 15, 117);
+        AddMutedLabel(_themeCard, "强调色调色", 15, 125);
         _accentNameLabel = new Label
         {
-            Text = AgTheme.CurrentAccentOption.Name,
+            Text = $"· {AgTheme.CurrentAccentOption.Name}",
             Font = new Font("Microsoft YaHei UI", 8.25f, FontStyle.Bold),
             ForeColor = AgTheme.Accent,
             AutoSize = true,
             BackColor = Color.Transparent,
-            Location = new Point(140, 117)
+            Location = new Point(88, 124)
         };
         _themeCard.Controls.Add(_accentNameLabel);
 
         _accentPicker = new AgAccentPicker
         {
-            Location = new Point(cardW - 234, 111),
+            Location = new Point(cardW - 236, 118),
             SelectedIndex = _config.AccentIndex
         };
         _accentPicker.AccentChanged += (_, _) =>
@@ -189,7 +191,7 @@ public sealed class SettingsForm : Form
         {
             Location = new Point(15, 29),
             Size = new Size(cardW - 30, 28),
-            Items = ["⚡ 三引擎并发竞速（推荐）", "Google 双节点", "微软 Bing 直连"],
+            Items = ["✦ 三引擎竞速（推荐）", "Google 双节点", "微软 Bing 直连"],
             SelectedIndex = Math.Clamp((int)_config.Engine, 0, 2)
         };
 
@@ -296,7 +298,7 @@ public sealed class SettingsForm : Form
 
         _sponsorBtn = new AgPillButton
         {
-            Text = "☕ 赞助作者",
+            Text = "✦ 赞助作者",
             Variant = AgButtonVariant.Sponsor,
             CornerRadius = 9,
             Size = new Size(94, 30),
@@ -365,8 +367,7 @@ public sealed class SettingsForm : Form
     private void PaintHeader(object? sender, PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+        AgTheme.ConfigureHighQuality(g);
 
         AgTheme.PaintAuroraHeaderGlow(g, _headerPanel.ClientRectangle, 0.26f);
 
@@ -381,8 +382,8 @@ public sealed class SettingsForm : Form
 
         using var titleFont = new Font("Microsoft YaHei UI", 12f, FontStyle.Bold);
         using var subFont = new Font("Microsoft YaHei UI", 8.25f);
-        TextRenderer.DrawText(g, "ZF翻译", titleFont, new Point(62, 35), AgTheme.Fg);
-        TextRenderer.DrawText(g, $"Antigravity 极光风格 · {AgTheme.Current.Name} · 零等待全局翻译", subFont, new Point(63, 57), AgTheme.Muted);
+        AgTheme.DrawCrispText(g, "ZF翻译", titleFont, 61f, 35f, AgTheme.Fg);
+        AgTheme.DrawCrispText(g, $"Antigravity 极光风格 · {AgTheme.Current.Name} · 零等待全局翻译", subFont, 62f, 57f, AgTheme.Muted);
 
         // Right mode pill
         var badgeRect = new RectangleF(_headerPanel.Width - 138, 12, 120, 22);
@@ -393,8 +394,7 @@ public sealed class SettingsForm : Form
         g.DrawPath(bPen, bp);
         using var bFont = new Font("Segoe UI", 7.6f, FontStyle.Bold);
         var modeText = AgTheme.IsLight ? "● LIGHT THEME" : "● DARK THEME";
-        TextRenderer.DrawText(g, modeText, bFont, Rectangle.Round(badgeRect), AgTheme.Success,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        AgTheme.DrawCrispText(g, modeText, bFont, badgeRect, AgTheme.Success);
 
         // Right shortcut hint pill
         var kbdRect = new RectangleF(_headerPanel.Width - 176, 44, 158, 24);
@@ -403,10 +403,9 @@ public sealed class SettingsForm : Form
         g.FillPath(kFill, kp);
         using var kPen = new Pen(AgTheme.Border, 1f);
         g.DrawPath(kPen, kp);
-        using var kFont = new Font("Segoe UI", 8f);
+        using var kFont = new Font("Segoe UI", 8.25f);
         var kText = $"{_popupKeyPill.CurrentHotkey.ToDisplayString()}  /  {_replaceKeyPill.CurrentHotkey.ToDisplayString()}";
-        TextRenderer.DrawText(g, kText, kFont, Rectangle.Round(kbdRect), AgTheme.Muted,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        AgTheme.DrawCrispText(g, kText, kFont, kbdRect, AgTheme.Muted);
     }
 
     private Label AddPrimaryLabel(Control parent, string text, int x, int y)
@@ -481,7 +480,7 @@ public sealed class SettingsForm : Form
 
         _themeBadgeLabel.Text = AgTheme.Current.Name;
         _themeBadgeLabel.ForeColor = AgTheme.Accent;
-        _accentNameLabel.Text = AgTheme.CurrentAccentOption.Name;
+        _accentNameLabel.Text = $"· {AgTheme.CurrentAccentOption.Name}";
         _accentNameLabel.ForeColor = AgTheme.Accent;
 
         _tryBox.BackColor = AgTheme.InputBg;

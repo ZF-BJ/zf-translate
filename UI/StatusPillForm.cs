@@ -54,9 +54,9 @@ public sealed class StatusPillForm : Form
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        AgTheme.ConfigureHighQuality(g);
 
-        var rect = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+        var rect = new RectangleF(1f, 1f, Width - 2.5f, Height - 2.5f);
         using var path = AgTheme.RoundedRect(rect, rect.Height / 2f);
 
         using var bg = new LinearGradientBrush(rect, AgTheme.TintedBgStart, AgTheme.CardBg, LinearGradientMode.Horizontal);
@@ -68,13 +68,12 @@ public sealed class StatusPillForm : Form
 
         float cy = Height / 2f;
         using var halo = new SolidBrush(Color.FromArgb(70, _dotColor));
-        g.FillEllipse(halo, 10, cy - 6.5f, 13, 13);
+        g.FillEllipse(halo, 10f, cy - 6.5f, 13f, 13f);
         using var dot = new SolidBrush(_dotColor);
-        g.FillEllipse(dot, 12.5f, cy - 4f, 8, 8);
+        g.FillEllipse(dot, 12.5f, cy - 4f, 8f, 8f);
 
-        var textRect = new Rectangle(27, 0, Width - 36, Height);
-        TextRenderer.DrawText(g, _text, Font, textRect, AgTheme.Fg,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        var textRect = new RectangleF(27f, 0f, Width - 36f, Height);
+        AgTheme.DrawCrispText(g, _text, Font, textRect, AgTheme.Fg, StringAlignment.Near, StringAlignment.Center);
     }
 
     public void ShowStatus(string text, Point anchor, Color dotColor, int autoHideMs = 0)

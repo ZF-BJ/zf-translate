@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using System.Drawing.Text;
 using FlashTranslate.Config;
 using FlashTranslate.Native;
 
@@ -31,13 +32,13 @@ public readonly record struct AgAccentOption(string Name, Color? Primary, Color?
 
 /// <summary>
 /// Full Antigravity Studio 8-Theme + 7-Accent Live Palette Engine
-/// Exact color tokens ported from ZF-BJ/antigravity-studio presets.mjs
+/// Crisp GDI+ AntiAliasGridFit rendering (zero ClearType color fringes on frosted/gradient surfaces)
 /// </summary>
 public static class AgTheme
 {
     public static readonly AgThemePreset[] Themes =
     [
-        // 0. Aurora Obsidian (极光液态浮岛)
+        // 0. Aurora Obsidian (极光浮岛)
         new("aurora-obsidian", "极光浮岛", false,
             BgStart: C("#080C17"), BgEnd: C("#0E1528"), ModalBg: C("#0D121F"),
             CardBg: C("#12192B"), CardHover: C("#182238"), InputBg: C("#0A0E19"), FooterBg: C("#090D18"),
@@ -53,7 +54,7 @@ public static class AgTheme
             DefaultAccent: C("#00E5FF"), DefaultAccent2: C("#E879F9"),
             Success: C("#2DD4BF"), Warning: C("#FACC15"), Error: C("#FB7185")),
 
-        // 2. Liquid Glass Dark (苹果液态琉璃)
+        // 2. Liquid Glass Dark (液态琉璃)
         new("liquid-glass-dark", "液态琉璃", false,
             BgStart: C("#0A0D13"), BgEnd: C("#131924"), ModalBg: C("#101319"),
             CardBg: C("#161C25"), CardHover: C("#1F2734"), InputBg: C("#0C0F15"), FooterBg: C("#0B0E14"),
@@ -140,12 +141,10 @@ public static class AgTheme
     public static Color Accent => CurrentAccentOption.Primary ?? Current.DefaultAccent;
     public static Color Accent2 => CurrentAccentOption.Secondary ?? Current.DefaultAccent2;
 
-    // Accent-tinted subtle backdrop colors so changing accent also shifts the ambient atmosphere!
     public static Color TintedBgStart => Blend(Accent, Current.BgStart, IsLight ? 0.06f : 0.08f);
     public static Color TintedBgEnd => Blend(Accent2, Current.BgEnd, IsLight ? 0.05f : 0.07f);
     public static Color TintedCardBg => Blend(Accent, Current.CardBg, IsLight ? 0.015f : 0.04f);
 
-    // macOS Traffic Lights
     public static readonly Color TrafficRed = Color.FromArgb(255, 95, 86);
     public static readonly Color TrafficYellow = Color.FromArgb(255, 189, 46);
     public static readonly Color TrafficGreen = Color.FromArgb(39, 201, 63);
@@ -158,6 +157,43 @@ public static class AgTheme
         int g = (int)(fg.G * alpha + bg.G * (1f - alpha));
         int b = (int)(fg.B * alpha + bg.B * (1f - alpha));
         return Color.FromArgb(255, Math.Clamp(r, 0, 255), Math.Clamp(g, 0, 255), Math.Clamp(b, 0, 255));
+    }
+
+    public static void ConfigureHighQuality(Graphics g)
+    {
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        g.CompositingQuality = CompositingQuality.HighQuality;
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+    }
+
+    /// <summary>高质量 GDI+ 灰度抗锯齿绘制文字（彻底消除透明/渐变/深浅卡片上的 ClearType 毛刺）</summary>
+    public static void DrawCrispText(
+        Graphics g,
+        string text,
+        Font font,
+        RectangleF bounds,
+        Color color,
+        StringAlignment align = StringAlignment.Center,
+        StringAlignment lineAlign = StringAlignment.Center)
+    {
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        using var brush = new SolidBrush(color);
+        using var sf = new StringFormat(StringFormatFlags.NoWrap)
+        {
+            Alignment = align,
+            LineAlignment = lineAlign,
+            Trimming = StringTrimming.EllipsisCharacter
+        };
+        g.DrawString(text, font, brush, bounds, sf);
+    }
+
+    public static void DrawCrispText(Graphics g, string text, Font font, float x, float y, Color color)
+    {
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        using var brush = new SolidBrush(color);
+        g.DrawString(text, font, brush, x, y);
     }
 
     public static GraphicsPath RoundedRect(RectangleF rect, float radius)
@@ -177,10 +213,6 @@ public static class AgTheme
         return path;
     }
 
-    /// <summary>
-    /// 绘制 Antigravity 同款壁纸氛围背景：145° 主题底色渐变 + 左上主极光星雾 + 右下副极光星雾
-    /// 切换主题或强调色调色时，整张窗口背景会随之柔和联动变色！
-    /// </summary>
     public static void PaintThemeBackdrop(Graphics g, Rectangle bounds)
     {
         if (bounds.Width <= 0 || bounds.Height <= 0) return;
@@ -191,7 +223,6 @@ public static class AgTheme
         float alpha1 = IsLight ? 0.14f : 0.22f;
         float alpha2 = IsLight ? 0.11f : 0.17f;
 
-        // Top-left aurora nebula blob
         using var p1 = new GraphicsPath();
         p1.AddEllipse(-bounds.Width * 0.25f, -bounds.Height * 0.25f, bounds.Width * 0.95f, bounds.Height * 0.78f);
         using var b1 = new PathGradientBrush(p1)
@@ -202,7 +233,6 @@ public static class AgTheme
         };
         g.FillRectangle(b1, bounds);
 
-        // Bottom-right secondary nebula blob
         using var p2 = new GraphicsPath();
         p2.AddEllipse(bounds.Width * 0.25f, bounds.Height * 0.30f, bounds.Width * 0.95f, bounds.Height * 0.85f);
         using var b2 = new PathGradientBrush(p2)
@@ -214,7 +244,6 @@ public static class AgTheme
         g.FillRectangle(b2, bounds);
     }
 
-    /// <summary>绘制 Antigravity 顶部极光径向辉光</summary>
     public static void PaintAuroraHeaderGlow(Graphics g, Rectangle bounds, float intensity = 0.24f)
     {
         if (bounds.Width <= 0 || bounds.Height <= 0) return;
@@ -241,9 +270,9 @@ public static class AgTheme
         g.FillRectangle(pgb2, bounds);
     }
 
-    /// <summary>绘制 ✦ Antigravity 渐变圆角 Logo 徽章</summary>
     public static void PaintLogoBadge(Graphics g, RectangleF rect)
     {
+        ConfigureHighQuality(g);
         using var path = RoundedRect(rect, rect.Width * 0.30f);
         using var brush = new LinearGradientBrush(rect, Accent, Accent2, LinearGradientMode.ForwardDiagonal);
         g.FillPath(brush, path);
@@ -270,7 +299,6 @@ public static class AgTheme
     }
 }
 
-/// <summary>macOS 红黄绿三色交通灯控件</summary>
 public sealed class AgTrafficLights : Control
 {
     private bool _hovered;
@@ -282,7 +310,7 @@ public sealed class AgTrafficLights : Control
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
                  ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
         BackColor = Color.Transparent;
-        Size = new Size(58, 22);
+        Size = new Size(60, 22);
         Cursor = Cursors.Hand;
     }
 
@@ -300,14 +328,14 @@ public sealed class AgTrafficLights : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        const int d = 12;
-        int y = (Height - d) / 2;
+        AgTheme.ConfigureHighQuality(g);
+        const float d = 12f;
+        float y = (Height - d) / 2f;
 
         Color[] colors = [AgTheme.TrafficRed, AgTheme.TrafficYellow, AgTheme.TrafficGreen];
         for (int i = 0; i < 3; i++)
         {
-            int x = 2 + i * 20;
+            float x = 2f + i * 20f;
             using var b = new SolidBrush(colors[i]);
             g.FillEllipse(b, x, y, d, d);
 
@@ -328,7 +356,6 @@ public sealed class AgTrafficLights : Control
     }
 }
 
-/// <summary>圆角磨砂浮岛容器卡片（自适应深浅色主题与强调色微染）</summary>
 public sealed class AgGlassCard : Panel
 {
     public int CornerRadius { get; set; } = 14;
@@ -346,9 +373,10 @@ public sealed class AgGlassCard : Panel
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        AgTheme.ConfigureHighQuality(g);
 
-        var rect = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+        // Inset by 1px all around so border strokes are never clipped at edges
+        var rect = new RectangleF(1f, 1f, Width - 2.5f, Height - 2.5f);
         using var path = AgTheme.RoundedRect(rect, CornerRadius);
 
         if (Highlighted)
@@ -374,14 +402,13 @@ public sealed class AgGlassCard : Panel
             g.DrawPath(pen, path);
         }
 
-        // Top subtle specular sheen
         int sheenAlpha = AgTheme.IsLight ? 160 : 34;
         using var sheen = new Pen(Color.FromArgb(sheenAlpha, 255, 255, 255), 1f);
-        g.DrawLine(sheen, CornerRadius, 1.2f, Width - CornerRadius, 1.2f);
+        g.DrawLine(sheen, CornerRadius + 1, 1.5f, Width - CornerRadius - 1, 1.5f);
     }
 }
 
-/// <summary>Antigravity 8 套架构主题 4×2 缩略卡网格选择器</summary>
+/// <summary>Antigravity 8 套架构主题 4×2 缩略卡网格（留足外边距防裁切 + 丝滑抗锯齿字）</summary>
 public sealed class AgThemeGrid : Control
 {
     private int _selectedIndex;
@@ -407,21 +434,24 @@ public sealed class AgThemeGrid : Control
                  ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor |
                  ControlStyles.ResizeRedraw, true);
         BackColor = Color.Transparent;
-        Font = new Font("Microsoft YaHei UI", 8f, FontStyle.Bold);
-        Size = new Size(492, 86);
+        Font = new Font("Microsoft YaHei UI", 8.25f, FontStyle.Bold);
+        Size = new Size(494, 80);
         Cursor = Cursors.Hand;
     }
 
     private RectangleF GetCellRect(int idx)
     {
         const int cols = 4;
-        const float gapX = 7f;
-        const float gapY = 7f;
-        float cellW = (Width - gapX * (cols - 1)) / cols;
-        float cellH = (Height - gapY) / 2f;
+        const float pad = 2f;      // 2px outer safety margin prevents any border clipping!
+        const float gapX = 8f;
+        const float gapY = 8f;
+        float availW = Width - pad * 2f;
+        float availH = Height - pad * 2f;
+        float cellW = (availW - gapX * (cols - 1)) / cols;
+        float cellH = (availH - gapY) / 2f;
         int row = idx / cols;
         int col = idx % cols;
-        return new RectangleF(col * (cellW + gapX), row * (cellH + gapY), cellW, cellH);
+        return new RectangleF(pad + col * (cellW + gapX), pad + row * (cellH + gapY), cellW, cellH);
     }
 
     private int HitTest(Point pt)
@@ -457,35 +487,33 @@ public sealed class AgThemeGrid : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        AgTheme.ConfigureHighQuality(g);
 
         for (int i = 0; i < AgTheme.Themes.Length; i++)
         {
             var t = AgTheme.Themes[i];
             var rect = GetCellRect(i);
-            rect.Inflate(-0.5f, -0.5f);
             bool selected = i == _selectedIndex;
             bool hovered = i == _hoverIndex;
 
-            using var path = AgTheme.RoundedRect(rect, 9f);
+            using var path = AgTheme.RoundedRect(rect, 9.5f);
             using var bg = new LinearGradientBrush(rect, t.BgStart, t.CardBg, LinearGradientMode.ForwardDiagonal);
             g.FillPath(bg, path);
 
-            // Two color swatch dots on the left
+            // Two crisp color swatch dots
             float cy = rect.Y + rect.Height / 2f;
             using var d1 = new SolidBrush(t.DefaultAccent);
             using var d2 = new SolidBrush(t.DefaultAccent2);
-            g.FillEllipse(d1, rect.X + 9, cy - 5, 10, 10);
-            g.FillEllipse(d2, rect.X + 16, cy - 5, 10, 10);
+            g.FillEllipse(d1, rect.X + 9f, cy - 4.5f, 9f, 9f);
+            g.FillEllipse(d2, rect.X + 15.5f, cy - 4.5f, 9f, 9f);
 
-            // Theme name
-            var textRect = new Rectangle((int)(rect.X + 30), (int)rect.Y, (int)(rect.Width - 34), (int)rect.Height);
-            TextRenderer.DrawText(g, t.Name, Font, textRect, t.Fg,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            // Crisp GDI+ anti-aliased text (zero ClearType fringes on dark cards!)
+            var textRect = new RectangleF(rect.X + 29f, rect.Y + 0.5f, rect.Width - 33f, rect.Height);
+            AgTheme.DrawCrispText(g, t.Name, Font, textRect, t.Fg, StringAlignment.Near, StringAlignment.Center);
 
             // Border
             var borderCol = selected ? AgTheme.Accent
-                          : hovered ? AgTheme.Blend(t.DefaultAccent, t.Border, 0.5f)
+                          : hovered ? AgTheme.Blend(t.DefaultAccent, t.Border, 0.55f)
                           : t.Border;
             using var pen = new Pen(borderCol, selected ? 1.8f : 1f);
             g.DrawPath(pen, path);
@@ -493,7 +521,6 @@ public sealed class AgThemeGrid : Control
     }
 }
 
-/// <summary>Antigravity / macOS 风格平滑圆角胶囊拨动开关</summary>
 public sealed class AgToggleSwitch : Control
 {
     private bool _checked;
@@ -517,7 +544,7 @@ public sealed class AgToggleSwitch : Control
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
                  ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
         BackColor = Color.Transparent;
-        Size = new Size(42, 24);
+        Size = new Size(44, 24);
         Cursor = Cursors.Hand;
     }
 
@@ -528,9 +555,9 @@ public sealed class AgToggleSwitch : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        AgTheme.ConfigureHighQuality(g);
 
-        var track = new RectangleF(1, 2, Width - 2, Height - 4);
+        var track = new RectangleF(1.5f, 2f, Width - 3f, Height - 4f);
         using var trackPath = AgTheme.RoundedRect(track, track.Height / 2f);
 
         if (_checked)
@@ -553,8 +580,8 @@ public sealed class AgToggleSwitch : Control
         float knobX = _checked ? (track.Right - knobD - 2f) : (track.X + 2f);
         float knobY = track.Y + 2f;
 
-        using var shadow = new SolidBrush(Color.FromArgb(AgTheme.IsLight ? 36 : 60, 0, 0, 0));
-        g.FillEllipse(shadow, knobX, knobY + 1f, knobD, knobD);
+        using var shadow = new SolidBrush(Color.FromArgb(AgTheme.IsLight ? 32 : 55, 0, 0, 0));
+        g.FillEllipse(shadow, knobX, knobY + 0.8f, knobD, knobD);
 
         using var knob = new SolidBrush(Color.White);
         g.FillEllipse(knob, knobX, knobY, knobD, knobD);
@@ -563,7 +590,6 @@ public sealed class AgToggleSwitch : Control
 
 public enum AgButtonVariant { Primary, Secondary, Ghost, Sponsor }
 
-/// <summary>圆角极光胶囊按钮（自动适配深浅色主题）</summary>
 public sealed class AgPillButton : Control
 {
     private bool _hovered;
@@ -580,7 +606,7 @@ public sealed class AgPillButton : Control
                  ControlStyles.ResizeRedraw, true);
         BackColor = Color.Transparent;
         ForeColor = Color.White;
-        Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold);
+        Font = new Font("Microsoft YaHei UI", 8.75f, FontStyle.Bold);
         Cursor = Cursors.Hand;
         Size = new Size(88, 32);
     }
@@ -594,17 +620,16 @@ public sealed class AgPillButton : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        AgTheme.ConfigureHighQuality(g);
 
-        var rect = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+        var rect = new RectangleF(1f, 1f, Width - 2.5f, Height - 2.5f);
         using var path = AgTheme.RoundedRect(rect, CornerRadius);
 
         if (!Enabled)
         {
             using var disB = new SolidBrush(AgTheme.InputBg);
             g.FillPath(disB, path);
-            TextRenderer.DrawText(g, Text, Font, ClientRectangle, AgTheme.Dim,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            AgTheme.DrawCrispText(g, Text, Font, rect, AgTheme.Dim);
             return;
         }
 
@@ -618,7 +643,7 @@ public sealed class AgPillButton : Control
                    : AgTheme.Accent2;
             using var grad = new LinearGradientBrush(rect, c1, c2, LinearGradientMode.ForwardDiagonal);
             g.FillPath(grad, path);
-            using var sheen = new Pen(Color.FromArgb(80, 255, 255, 255), 1f);
+            using var sheen = new Pen(Color.FromArgb(75, 255, 255, 255), 1f);
             g.DrawPath(sheen, path);
         }
         else if (Variant == AgButtonVariant.Secondary)
@@ -660,19 +685,16 @@ public sealed class AgPillButton : Control
             }
         }
 
-        // Choose crisp readable text color on Primary gradient
         bool brightAccent = (AgTheme.Accent.R * 0.299 + AgTheme.Accent.G * 0.587 + AgTheme.Accent.B * 0.114) > 188;
         var fg = Variant == AgButtonVariant.Primary ? (brightAccent ? Color.FromArgb(12, 18, 28) : Color.White)
                : Variant == AgButtonVariant.Sponsor ? (AgTheme.IsLight ? Color.FromArgb(180, 83, 9) : Color.FromArgb(252, 211, 77))
                : ActiveHighlight ? AgTheme.Accent
                : _hovered ? AgTheme.Fg : AgTheme.FgSoft;
 
-        TextRenderer.DrawText(g, Text, Font, ClientRectangle, fg,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        AgTheme.DrawCrispText(g, Text, Font, rect, fg);
     }
 }
 
-/// <summary>胶囊分段选择器（深浅色主题全适配）</summary>
 public sealed class AgSegmentedControl : Control
 {
     private string[] _items = [];
@@ -735,17 +757,17 @@ public sealed class AgSegmentedControl : Control
     private int HitTest(int x)
     {
         if (_items.Length == 0) return -1;
-        float segW = (Width - 6f) / _items.Length;
-        int idx = (int)((x - 3f) / segW);
+        float segW = (Width - 8f) / _items.Length;
+        int idx = (int)((x - 4f) / segW);
         return idx >= 0 && idx < _items.Length ? idx : -1;
     }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        AgTheme.ConfigureHighQuality(g);
 
-        var outer = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+        var outer = new RectangleF(1f, 1f, Width - 2.5f, Height - 2.5f);
         using var outerPath = AgTheme.RoundedRect(outer, 9.5f);
         using var bg = new SolidBrush(AgTheme.InputBg);
         g.FillPath(bg, outerPath);
@@ -753,11 +775,11 @@ public sealed class AgSegmentedControl : Control
         g.DrawPath(border, outerPath);
 
         if (_items.Length == 0) return;
-        float segW = (Width - 6f) / _items.Length;
+        float segW = (Width - 8f) / _items.Length;
 
         for (int i = 0; i < _items.Length; i++)
         {
-            var r = new RectangleF(3f + i * segW, 3f, segW, Height - 6f);
+            var r = new RectangleF(4f + i * segW, 3.5f, segW, Height - 7.5f);
             bool selected = i == _selectedIndex;
             bool hovered = i == _hoverIndex;
 
@@ -783,13 +805,11 @@ public sealed class AgSegmentedControl : Control
             var textCol = selected ? (AgTheme.IsLight ? AgTheme.Accent : AgTheme.Fg)
                         : hovered ? AgTheme.FgSoft : AgTheme.Muted;
             using var f = selected ? new Font(Font, FontStyle.Bold) : new Font(Font, FontStyle.Regular);
-            TextRenderer.DrawText(g, _items[i], f, Rectangle.Round(r), textCol,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            AgTheme.DrawCrispText(g, _items[i], f, r, textCol);
         }
     }
 }
 
-/// <summary>Antigravity 7 色强调色调色圆点（第 1 颗=跟随主题，后 6 颗=自定义调色）</summary>
 public sealed class AgAccentPicker : Control
 {
     private int _selectedIndex;
@@ -814,7 +834,7 @@ public sealed class AgAccentPicker : Control
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
                  ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
         BackColor = Color.Transparent;
-        Size = new Size(218, 30);
+        Size = new Size(222, 30);
         Cursor = Cursors.Hand;
     }
 
@@ -839,7 +859,7 @@ public sealed class AgAccentPicker : Control
     {
         for (int i = 0; i < AgTheme.Accents.Length; i++)
         {
-            int cx = 14 + i * 31;
+            int cx = 16 + i * 31;
             if (Math.Abs(x - cx) <= 13) return i;
         }
         return -1;
@@ -848,44 +868,42 @@ public sealed class AgAccentPicker : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        AgTheme.ConfigureHighQuality(g);
 
         for (int i = 0; i < AgTheme.Accents.Length; i++)
         {
             var opt = AgTheme.Accents[i];
             var c1 = opt.Primary ?? AgTheme.Current.DefaultAccent;
             var c2 = opt.Secondary ?? AgTheme.Current.DefaultAccent2;
-            int cx = 14 + i * 31;
-            int cy = Height / 2;
+            float cx = 16f + i * 31f;
+            float cy = Height / 2f;
             bool selected = i == _selectedIndex;
             bool hovered = i == _hoverIndex;
 
             if (selected)
             {
-                using var ring = new Pen(AgTheme.Fg, 2f);
-                g.DrawEllipse(ring, cx - 11, cy - 11, 22, 22);
+                using var ring = new Pen(AgTheme.Fg, 1.8f);
+                g.DrawEllipse(ring, cx - 10.5f, cy - 10.5f, 21f, 21f);
             }
             else if (hovered)
             {
-                using var ring = new Pen(AgTheme.Muted, 1.4f);
-                g.DrawEllipse(ring, cx - 10, cy - 10, 20, 20);
+                using var ring = new Pen(AgTheme.Muted, 1.3f);
+                g.DrawEllipse(ring, cx - 9.5f, cy - 9.5f, 19f, 19f);
             }
 
-            var dotRect = new RectangleF(cx - 7.5f, cy - 7.5f, 15f, 15f);
+            var dotRect = new RectangleF(cx - 7.2f, cy - 7.2f, 14.4f, 14.4f);
             using var grad = new LinearGradientBrush(dotRect, c1, c2, LinearGradientMode.ForwardDiagonal);
             g.FillEllipse(grad, dotRect);
 
-            // First dot ("Follow Theme") shows a crisp center pin to distinguish it
             if (i == 0)
             {
                 using var center = new SolidBrush(AgTheme.CardBg);
-                g.FillEllipse(center, cx - 2.5f, cy - 2.5f, 5f, 5f);
+                g.FillEllipse(center, cx - 2.4f, cy - 2.4f, 4.8f, 4.8f);
             }
         }
     }
 }
 
-/// <summary>可点击录制的极光快捷键胶囊（深浅色主题全适配）</summary>
 public sealed class AgHotkeyPill : Control
 {
     private bool _recording;
@@ -950,10 +968,10 @@ public sealed class AgHotkeyPill : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        AgTheme.ConfigureHighQuality(g);
 
-        var rect = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-        using var path = AgTheme.RoundedRect(rect, 9);
+        var rect = new RectangleF(1f, 1f, Width - 2.5f, Height - 2.5f);
+        using var path = AgTheme.RoundedRect(rect, 9f);
 
         var bg = _recording
             ? AgTheme.Blend(AgTheme.Accent, AgTheme.InputBg, 0.24f)
@@ -969,7 +987,6 @@ public sealed class AgHotkeyPill : Control
 
         var text = _recording ? "按下组合键..." : CurrentHotkey.ToDisplayString();
         var fg = _recording ? AgTheme.Fg : AgTheme.Accent;
-        TextRenderer.DrawText(g, text, Font, ClientRectangle, fg,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        AgTheme.DrawCrispText(g, text, Font, rect, fg);
     }
 }

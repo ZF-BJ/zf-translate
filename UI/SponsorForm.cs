@@ -21,6 +21,7 @@ public sealed class SponsorForm : Form
     {
         Text = "赞赏支持 · ZF翻译";
         Icon = appIcon;
+        AutoScaleMode = AutoScaleMode.None;
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;
@@ -39,7 +40,7 @@ public sealed class SponsorForm : Form
 
         var titleLbl = new Label
         {
-            Text = "☕ 赞赏支持 · 蛋维尼亚",
+            Text = "✦ 赞赏支持 · 蛋维尼亚",
             Font = new Font("Microsoft YaHei UI", 12f, FontStyle.Bold),
             ForeColor = AgTheme.Fg,
             TextAlign = ContentAlignment.MiddleCenter,
@@ -94,7 +95,7 @@ public sealed class SponsorForm : Form
 
         var feedbackBtn = new AgPillButton
         {
-            Text = "💬 GitHub 提建议 / 反馈 Bug",
+            Text = "GitHub 提建议 / 反馈 Bug",
             Variant = AgButtonVariant.Secondary,
             CornerRadius = 9,
             Size = new Size(246, 32),

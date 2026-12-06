@@ -19,6 +19,7 @@ internal static class Program
         }
 
         ApplicationConfiguration.Initialize();
+        Application.SetCompatibleTextRenderingDefault(true); // GDI+ 灰度抗锯齿，消除透明/渐变背景上的 ClearType 文字毛刺
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.Run(new TrayAppContext());
     }
